@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <deque>
 #include <regex>
 #include <string>
@@ -334,4 +335,76 @@ TEST_CASE("Marlin::MotorStallFilter stall3-300Hz", "[Marlin][EStallDetector]") {
         CHECK_FALSE(emsd.DetectedUnreported());
         CHECK(emsd.DetectedRaw());
     }
+}
+
+TEST_CASE("Marlin::EStallDetector jolt statistics", "[Marlin][EStallDetector]") {
+    auto &emsd = EMotorStallDetector::Instance();
+    emsd.SetEnabled();
+    emsd.SetDetectionThreshold(MotorStallFilter::default_detection_threshold);
+    emsd.set_jolt_stats_active(false);
+    emsd.Evaluate(true, true);
+
+    // A steady load first, so that nothing left in the filter from previous tests produces a response
+    uint32_t time_us = 0;
+    for (int i = 0; i < 5; ++i) {
+        emsd.ProcessSample(2'000'000, ++time_us);
+    }
+    emsd.reset_jolt_stats();
+    emsd.ClearDetected();
+
+    // Real data with one jolt, the same as above
+    const std::array<int32_t, 7> jolt { 1997572, 2054684, 2096993, 2125882, 2072601, 585962, 1976478 };
+    const auto feed_jolts = [&](int count) {
+        for (int i = 0; i < count; ++i) {
+            for (const int32_t value : jolt) {
+                emsd.ProcessSample(value, ++time_us);
+            }
+        }
+    };
+
+    SECTION("not counted while inactive") {
+        feed_jolts(2);
+        const auto stats = emsd.jolt_stats();
+        CHECK(stats.jolts == 0);
+        CHECK(stats.peak == 0);
+        CHECK(stats.reverse_peak == 0);
+    }
+
+    SECTION("counted while active and pushing filament") {
+        emsd.set_jolt_stats_active(true);
+        emsd.Evaluate(true, true);
+        feed_jolts(2);
+        const auto stats = emsd.jolt_stats();
+        CHECK(stats.jolts == 2);
+        CHECK(stats.peak > emsd.DetectionThreshold());
+        CHECK(stats.reverse_peak > 0);
+    }
+
+    SECTION("not counted while retracting") {
+        emsd.set_jolt_stats_active(true);
+        emsd.Evaluate(true, false);
+        feed_jolts(2);
+        CHECK(emsd.jolt_stats().jolts == 0);
+    }
+
+    SECTION("not counted while blocked") {
+        emsd.set_jolt_stats_active(true);
+        BlockEStallDetection blocker;
+        emsd.Evaluate(true, true);
+        feed_jolts(2);
+        CHECK(emsd.jolt_stats().jolts == 0);
+    }
+
+    SECTION("reset") {
+        emsd.set_jolt_stats_active(true);
+        emsd.Evaluate(true, true);
+        feed_jolts(1);
+        emsd.reset_jolt_stats();
+        const auto stats = emsd.jolt_stats();
+        CHECK(stats.jolts == 0);
+        CHECK(stats.peak == 0);
+    }
+
+    emsd.set_jolt_stats_active(false);
+    emsd.Evaluate(false, false);
 }

@@ -12,7 +12,13 @@ public:
     constexpr MotorStallFilter() = default;
     ~MotorStallFilter() = default;
 
+    static constexpr float default_detection_threshold = 700'000.F;
+
     bool ProcessSample(int32_t value);
+
+    /// Feeds @p value into the filter.
+    /// @returns the filter response; a positive value above the threshold is a detection
+    float filter_sample(int32_t value);
 
     void SetDetectionThreshold(float dt) {
         detectionThreshold.store(dt, std::memory_order_relaxed);
@@ -24,7 +30,7 @@ public:
 private:
 #endif
     std::array<int32_t, 5> buffer {}; // Buffer to store previous input values
-    std::atomic<float> detectionThreshold = 700'000.F;
+    std::atomic<float> detectionThreshold = default_detection_threshold;
 #ifdef UNITTEST
     float filteredValue; // for unit tests, filteredValue is a member of the class allowing better debugging experience
 #endif
@@ -114,6 +120,26 @@ public:
     }
     constexpr float DetectionThreshold() const { return emf.DetectionThreshold(); }
 
+    struct JoltStats {
+        /// Separate excursions of the filter response above the detection threshold
+        uint32_t jolts = 0;
+        /// Stalls reported to the printer (each one asks for a filament stuck pause)
+        uint32_t stalls = 0;
+        /// Highest filter response, in the units of the detection threshold
+        float peak = 0;
+        /// Highest filter response of the opposite sign, which the detection ignores
+        float reverse_peak = 0;
+    };
+
+    /// Jolts are counted only while active, the E motor pushes filament and the detection is enabled and not blocked.
+    void set_jolt_stats_active(bool set) {
+        jolt_stats_active.store(set, std::memory_order_relaxed);
+    }
+
+    void reset_jolt_stats();
+
+    JoltStats jolt_stats() const;
+
 #ifndef UNITTEST
 private:
 #endif
@@ -151,6 +177,19 @@ private:
     /// Enables/Disables the whole feature - used to control the filter from the UI
     /// Disabled by default, the outer code must enable the filter first (probably after reading a flag from EEPROM)
     bool enabled : 1 = false;
+
+    std::atomic<bool> jolt_stats_active = false;
+
+    /// Set by the Marlin task, read by the sampling context: count jolts of the following samples
+    std::atomic<bool> jolt_stats_armed = false;
+
+    /// Sampling context only: the previous sample was above the threshold
+    bool was_above_threshold = false;
+
+    std::atomic<uint32_t> jolt_count = 0;
+    std::atomic<uint32_t> stall_count = 0;
+    std::atomic<float> jolt_peak = 0;
+    std::atomic<float> jolt_reverse_peak = 0;
 };
 
 class BlockEStallDetection {

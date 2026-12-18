@@ -10,6 +10,10 @@ LOG_COMPONENT_REF(MarlinServer);
 #endif
 
 bool MotorStallFilter::ProcessSample(int32_t value) {
+    return filter_sample(value) > detectionThreshold.load(std::memory_order_relaxed);
+}
+
+float MotorStallFilter::filter_sample(int32_t value) {
     //    constexpr std::array<float, 5> gaussianFilter = { 0.0065929F, 0.1939811F, 0.5988519F, 0.1939811F, 0.0065929F };
     //    constexpr std::array<float, 3> edgeFilter = { -1.F, 0.F, 1.F };
     // Hmm, doesn't give the same results like python numpy does
@@ -53,7 +57,7 @@ bool MotorStallFilter::ProcessSample(int32_t value) {
     for (size_t i = 0; i < combinedFilter.size(); ++i) {
         filteredValue += combinedFilter[i] * buffer[i];
     }
-    return filteredValue > detectionThreshold.load(std::memory_order_relaxed);
+    return filteredValue;
 }
 
 void EMotorStallDetector::SetEnabled(bool set) {
@@ -68,9 +72,41 @@ void EMotorStallDetector::SetEnabled(bool set) {
     }
 }
 
+void EMotorStallDetector::reset_jolt_stats() {
+    jolt_count.store(0, std::memory_order_relaxed);
+    stall_count.store(0, std::memory_order_relaxed);
+    jolt_peak.store(0, std::memory_order_relaxed);
+    jolt_reverse_peak.store(0, std::memory_order_relaxed);
+}
+
+EMotorStallDetector::JoltStats EMotorStallDetector::jolt_stats() const {
+    return {
+        .jolts = jolt_count.load(std::memory_order_relaxed),
+        .stalls = stall_count.load(std::memory_order_relaxed),
+        .peak = jolt_peak.load(std::memory_order_relaxed),
+        .reverse_peak = jolt_reverse_peak.load(std::memory_order_relaxed),
+    };
+}
+
 #if HAS_LOADCELL()
 void EMotorStallDetector::ProcessSample(int32_t value, uint32_t time_us) {
-    const bool detected_now = emf.ProcessSample(value);
+    const float response = emf.filter_sample(value);
+    const bool detected_now = response > emf.DetectionThreshold();
+
+    // Only this context writes the counters and peaks; a reset from the Marlin task may lose a concurrent update
+    if (jolt_stats_armed.load(std::memory_order_relaxed)) {
+        if (detected_now && !was_above_threshold) {
+            jolt_count.store(jolt_count.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+        }
+        if (response > jolt_peak.load(std::memory_order_relaxed)) {
+            jolt_peak.store(response, std::memory_order_relaxed);
+        }
+        if (-response > jolt_reverse_peak.load(std::memory_order_relaxed)) {
+            jolt_reverse_peak.store(-response, std::memory_order_relaxed);
+        }
+    }
+    was_above_threshold = detected_now;
+
     if (clear_bucket.load(std::memory_order_relaxed)) {
         clear_bucket.store(false, std::memory_order_relaxed);
         bucket.reset();
@@ -85,6 +121,8 @@ void EMotorStallDetector::ProcessSample(int32_t value, uint32_t time_us) {
 }
 
 bool EMotorStallDetector::Evaluate(bool movingE, bool directionE) {
+    jolt_stats_armed.store(jolt_stats_active.load(std::memory_order_relaxed) && movingE && directionE && blocked <= 0 && enabled, std::memory_order_relaxed);
+
     // only check the E-motor stall when it has to be doing something and it is PUSHING the filament
     // i.e. - prevent triggers on crashes during travel moves and retractions
     if (!movingE || !directionE) {
@@ -104,7 +142,11 @@ bool EMotorStallDetector::Evaluate(bool movingE, bool directionE) {
     // Block further reporting until the estall is handled
     reported = true;
 
-    if (!enabled) {
+    if (enabled) {
+        if (jolt_stats_active.load(std::memory_order_relaxed)) {
+            stall_count.store(stall_count.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+        }
+    } else {
     #ifdef UNITTEST
         estall_suppressed_trigger_count++;
     #else
