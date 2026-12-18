@@ -3,6 +3,8 @@
 #include "WindowMenuItems.hpp"
 #include "i18n.h"
 #include <str_utils.hpp>
+#include <option/has_indx.h>
+#include <option/has_loadcell.h>
 #include <option/has_side_leds.h>
 #include <option/has_filament_sensors_menu.h>
 #include <option/has_leds.h>
@@ -259,3 +261,8 @@ using MI_E2EE
 
 using MI_PRINTER_FUNCTIONS
     = MI_SCREEN<N_("Printer Functions"), class ScreenMenuPrinterFunctions>;
+
+#if HAS_LOADCELL() && !HAS_INDX()
+using MI_STUCK_FILAMENT
+    = MI_SCREEN<N_("Stuck Filament"), class ScreenMenuStuckFilament>;
+#endif

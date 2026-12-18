@@ -118,6 +118,9 @@
 #endif
 #include <option/has_modular_bed.h>
 #include <option/has_loadcell.h>
+#if HAS_LOADCELL()
+    #include <feature/stuck_filament/stuck_filament.hpp>
+#endif
 #include <option/has_nfc.h>
 #include <option/has_ht_hotend.h>
 #include <option/has_sheet_profiles.h>
@@ -1249,6 +1252,9 @@ void static finalize_print(bool finished) {
         Odometer_s::instance().add_time(marlin_vars().print_duration);
         server.was_print_time_saved = true;
     }
+#if HAS_LOADCELL()
+    stuck_filament::print_finished();
+#endif
     // print_maintenance();
 #if HAS_MMU2()
     if (!server.mmu_maintenance_checked) {
@@ -2179,6 +2185,10 @@ void try_recover_from_media_error() {
 void powerpanic_resume(const char *media_SFN_path, const GCodeReaderPosition &resume_pos, bool auto_recover) {
     print_start(media_SFN_path, resume_pos, marlin_server::PreviewSkipIfAble::all);
     crash_s.set_state(Crash_s::PRINTING);
+    #if HAS_LOADCELL()
+    // The resumed print skips the print initialization
+    stuck_filament::print_started();
+    #endif
 
     // open printing screen
     fsm_create(PhasesPrinting::active);
@@ -2457,6 +2467,9 @@ static void _server_print_loop(void) {
 
         server.print_is_serial = (server.print_state == State::SerialPrintInit);
         server.was_print_time_saved = false;
+#if HAS_LOADCELL()
+        stuck_filament::print_started();
+#endif
 #if HAS_WASTEBIN_FILL_TRACKING()
         // Fresh print: reset the per-print pellet/toolchange progress counter.
         WastebinWatcher::instance().reset_print_progress();

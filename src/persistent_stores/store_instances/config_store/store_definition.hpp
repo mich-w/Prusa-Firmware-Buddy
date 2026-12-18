@@ -827,6 +827,27 @@ struct CurrentStore
     StoreItem<int16_t, defaults::homing_sens_y, ItemFlag::calibrations | ItemFlag::common_misconfigurations, journal::hash("Homing Sens Y")> homing_sens_y; // Y axis homing sensitivity
 
     StoreItem<bool, !HAS_INDX(), ItemFlag::features, journal::hash("Stuck filament detection V2")> stuck_filament_detection;
+#if HAS_LOADCELL()
+    /// Stuck filament detection threshold, in thousands of the raw filter response
+    StoreItem<uint16_t, defaults::stuck_filament_threshold_k, ItemFlag::features, journal::hash("Stuck filament threshold")> stuck_filament_threshold_k;
+    /// Lower the print speed on extruder jolts before pausing for stuck filament
+    StoreItem<bool, false, ItemFlag::features, journal::hash("Stuck filament auto slowdown")> stuck_filament_auto_slowdown;
+    /// Print speed step of the automatic slowdown, in percentage points
+    StoreItem<uint8_t, defaults::jolt_slowdown_step_percent, ItemFlag::features, journal::hash("Jolt slowdown step")> jolt_slowdown_step_percent;
+    /// The automatic slowdown never lowers the print speed below this, in percent
+    StoreItem<uint8_t, defaults::jolt_slowdown_limit_percent, ItemFlag::features, journal::hash("Jolt slowdown limit")> jolt_slowdown_limit_percent;
+
+    StoreItem<uint32_t, 0, ItemFlag::stats, journal::hash("Extruder jolts total")> extruder_jolts_total;
+    StoreItem<uint32_t, 0, ItemFlag::stats, journal::hash("Extruder stalls total")> extruder_stalls_total;
+    StoreItem<uint32_t, 0, ItemFlag::stats, journal::hash("Jolt slowdowns total")> jolt_slowdowns_total;
+    StoreItem<uint32_t, 0, ItemFlag::stats, journal::hash("Extruder jolts last print")> extruder_jolts_last_print;
+    StoreItem<uint32_t, 0, ItemFlag::stats, journal::hash("Jolt stalls last print")> extruder_stalls_last_print;
+    StoreItem<uint32_t, 0, ItemFlag::stats, journal::hash("Jolt slowdowns last print")> jolt_slowdowns_last_print;
+    /// Highest detector response of the last print, raw filter units
+    StoreItem<float, 0.0f, ItemFlag::stats, journal::hash("Jolt peak last print")> jolt_peak_last_print;
+    /// Highest detector response of the opposite sign in the last print, raw filter units
+    StoreItem<float, 0.0f, ItemFlag::stats, journal::hash("Jolt reverse peak last print")> jolt_reverse_peak_last_print;
+#endif
 
     StoreItem<bool, false, ItemFlag::features, journal::hash("Stealth mode")> stealth_mode;
 

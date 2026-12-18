@@ -4,6 +4,11 @@
 #include <odometer.hpp>
 #include <utils/string_builder.hpp>
 #include <option/has_toolchanger.h>
+#include <option/has_loadcell.h>
+#if HAS_LOADCELL()
+    #include <feature/stuck_filament/stuck_filament.hpp>
+    #include <config_store/store_instance.hpp>
+#endif
 #include <time_helper.hpp>
 #include <img_resources.hpp>
 #include <ScreenHandler.hpp>
@@ -99,6 +104,63 @@ constexpr SubStats toolchanges_substat {
 };
 #endif
 
+#if HAS_LOADCELL()
+struct JoltStatItem {
+    const char *title;
+    SubStats::ItemFmtF fmt_f;
+};
+
+void fmt_filter_response(StringBuilder &sb, float response) {
+    sb.append_printf("%.0f k", static_cast<double>(response / 1000));
+}
+
+constexpr std::array jolt_stat_items {
+    JoltStatItem {
+        .title = N_("Threshold"),
+        .fmt_f = [](StringBuilder &sb, uint8_t) { sb.append_printf("%u k", static_cast<unsigned>(config_store().stuck_filament_threshold_k.get())); },
+    },
+    JoltStatItem {
+        .title = N_("Print: Jolts"),
+        .fmt_f = [](StringBuilder &sb, uint8_t) { sb.append_printf("%" PRIu32, stuck_filament::print_stats().jolts); },
+    },
+    JoltStatItem {
+        .title = N_("Print: Stalls"),
+        .fmt_f = [](StringBuilder &sb, uint8_t) { sb.append_printf("%" PRIu32, stuck_filament::print_stats().stalls); },
+    },
+    JoltStatItem {
+        .title = N_("Print: Slowdowns"),
+        .fmt_f = [](StringBuilder &sb, uint8_t) { sb.append_printf("%" PRIu32, stuck_filament::print_stats().slowdowns); },
+    },
+    JoltStatItem {
+        .title = N_("Print: Peak"),
+        .fmt_f = [](StringBuilder &sb, uint8_t) { fmt_filter_response(sb, stuck_filament::print_stats().peak); },
+    },
+    JoltStatItem {
+        .title = N_("Print: Reverse Peak"),
+        .fmt_f = [](StringBuilder &sb, uint8_t) { fmt_filter_response(sb, stuck_filament::print_stats().reverse_peak); },
+    },
+    JoltStatItem {
+        .title = N_("Total: Jolts"),
+        .fmt_f = [](StringBuilder &sb, uint8_t) { sb.append_printf("%" PRIu32, stuck_filament::total_stats().jolts); },
+    },
+    JoltStatItem {
+        .title = N_("Total: Stalls"),
+        .fmt_f = [](StringBuilder &sb, uint8_t) { sb.append_printf("%" PRIu32, stuck_filament::total_stats().stalls); },
+    },
+    JoltStatItem {
+        .title = N_("Total: Slowdowns"),
+        .fmt_f = [](StringBuilder &sb, uint8_t) { sb.append_printf("%" PRIu32, stuck_filament::total_stats().slowdowns); },
+    },
+};
+
+constexpr SubStats jolts_substat {
+    .title = N_("EXTRUDER JOLTS"),
+    .item_count = jolt_stat_items.size() + 1, // + MI_RETURN
+    .item_fmt_f = [](StringBuilder &sb, uint8_t item_index) { jolt_stat_items[item_index].fmt_f(sb, item_index); },
+    .item_title_f = [](uint8_t item_index, StringViewUtf8ParamBase &) -> string_view_utf8 { return _(jolt_stat_items[item_index].title); },
+};
+#endif
+
 constexpr std::array stats {
     Stat {
         .title = N_("X Axis Travel"),
@@ -121,6 +183,13 @@ constexpr std::array stats {
         Stat {
             .title = N_("MMU Filament Changes"),
             .fmt_f = [](StringBuilder &sb) { sb.append_printf("%" PRIu32, Odometer_s::instance().get_mmu_changes()); },
+        },
+#endif
+#if HAS_LOADCELL()
+        Stat {
+            .title = N_("Extruder Jolts"),
+            .fmt_f = [](StringBuilder &sb) { sb.append_printf("%" PRIu32, stuck_filament::total_stats().jolts); },
+            .submenu = &substat_screen_config<jolts_substat>,
         },
 #endif
 #if HAS_TOOLCHANGER()

@@ -14,6 +14,7 @@
 #include <option/has_door_sensor.h>
 #include <option/has_dwarf.h>
 #include <option/has_indx.h>
+#include <option/has_loadcell.h>
 #include <option/has_filament_sensors_menu.h>
 #include <option/has_coldpull.h>
 #include <option/has_leds.h>
@@ -67,6 +68,52 @@ public:
 
 protected:
     virtual void OnChange(size_t old_index) override;
+};
+#endif
+
+#if HAS_LOADCELL() && !HAS_INDX()
+/// Detection threshold of the stuck filament detection, in thousands of the raw filter response
+class MI_STUCK_FILAMENT_THRESHOLD : public WiSpin {
+    constexpr static const char *const label = N_("Stuck Filament Threshold");
+
+public:
+    MI_STUCK_FILAMENT_THRESHOLD();
+
+protected:
+    virtual void OnClick() override;
+};
+
+/// Lower the print speed on extruder jolts before pausing for stuck filament
+class MI_JOLT_AUTO_SLOWDOWN : public WI_ICON_SWITCH_OFF_ON_t {
+    constexpr static const char *const label = N_("Jolt Auto Slowdown");
+
+public:
+    MI_JOLT_AUTO_SLOWDOWN();
+
+protected:
+    virtual void OnChange(size_t old_index) override;
+};
+
+/// Print speed step of the automatic slowdown, in percentage points
+class MI_JOLT_SLOWDOWN_STEP : public WiSpin {
+    constexpr static const char *const label = N_("Slowdown Step");
+
+public:
+    MI_JOLT_SLOWDOWN_STEP();
+
+protected:
+    virtual void OnClick() override;
+};
+
+/// The lowest print speed the automatic slowdown goes to
+class MI_JOLT_SLOWDOWN_LIMIT : public WiSpin {
+    constexpr static const char *const label = N_("Slowdown Limit");
+
+public:
+    MI_JOLT_SLOWDOWN_LIMIT();
+
+protected:
+    virtual void OnClick() override;
 };
 #endif
 

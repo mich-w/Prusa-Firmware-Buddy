@@ -90,6 +90,7 @@
 #if ENABLED(NOZZLE_LOAD_CELL)
   #include "loadcell.hpp"
   #include "feature/prusa/e-stall_detector.h"
+  #include <feature/stuck_filament/stuck_filament.hpp>
 #endif
 
 #if ENABLED(G38_PROBE_TARGET)
@@ -362,7 +363,8 @@ void idle(bool waiting) {
   motor_driver_loop();
 
   #if ENABLED(NOZZLE_LOAD_CELL)
-    if( EMotorStallDetector::Instance().Evaluate(stepper.axis_is_moving(E_AXIS), ! stepper.motor_direction(E_AXIS))){
+    const bool stall_reported = EMotorStallDetector::Instance().Evaluate(stepper.axis_is_moving(E_AXIS), ! stepper.motor_direction(E_AXIS));
+    if (stuck_filament::handle_jolts(stall_reported)) {
         // E-motor stall has been detected, issue a modified M600
         SERIAL_ECHOLNPGM("E-motor stall detected");
 

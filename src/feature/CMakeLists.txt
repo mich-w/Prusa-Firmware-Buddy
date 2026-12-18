@@ -69,6 +69,10 @@ if(HAS_HT_HOTEND)
   target_sources(firmware PRIVATE hotend_burn_risk.cpp)
 endif()
 
+if(HAS_LOADCELL)
+  add_subdirectory(stuck_filament)
+endif()
+
 if(HAS_CEILING_CLEARANCE)
   add_subdirectory(ceiling_clearance)
 endif()

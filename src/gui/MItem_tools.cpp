@@ -33,6 +33,10 @@
 #include <crash_dump/dump.hpp>
 #include <utils/algorithm_extensions.hpp>
 #include <feature/prusa/e-stall_detector.h>
+#include <option/has_loadcell.h>
+#if HAS_LOADCELL()
+    #include <feature/stuck_filament/stuck_filament.hpp>
+#endif
 #include <option/bootloader.h>
 #include <option/filament_sensor.h>
 #include <option/has_indx.h>
@@ -179,6 +183,74 @@ void MI_STUCK_FILAMENT_DETECTION::OnChange(size_t old_index) {
     if (!gui_try_gcode_with_msg(value() ? "M591 S1 P" : "M591 S0 P")) {
         set_value(old_index > 0);
     }
+}
+#endif
+
+#if HAS_LOADCELL() && !HAS_INDX()
+/*****************************************************************************/
+// MI_STUCK_FILAMENT_THRESHOLD
+/*****************************************************************************/
+static const NumericInputConfig stuck_filament_threshold_config {
+    .min_value = 100,
+    .max_value = 5000,
+    .step = 25,
+};
+
+MI_STUCK_FILAMENT_THRESHOLD::MI_STUCK_FILAMENT_THRESHOLD()
+    : WiSpin(config_store().stuck_filament_threshold_k.get(), stuck_filament_threshold_config, _(label)) {}
+
+void MI_STUCK_FILAMENT_THRESHOLD::OnClick() {
+    char gcode[24];
+    snprintf(gcode, sizeof(gcode), "M591 T%u P", static_cast<unsigned>(value()));
+    if (!gui_try_gcode_with_msg(gcode)) {
+        set_value(config_store().stuck_filament_threshold_k.get());
+    }
+}
+
+/*****************************************************************************/
+// MI_JOLT_AUTO_SLOWDOWN
+/*****************************************************************************/
+MI_JOLT_AUTO_SLOWDOWN::MI_JOLT_AUTO_SLOWDOWN()
+    : WI_ICON_SWITCH_OFF_ON_t(config_store().stuck_filament_auto_slowdown.get(), _(label)) {}
+
+void MI_JOLT_AUTO_SLOWDOWN::OnChange([[maybe_unused]] size_t old_index) {
+    config_store().stuck_filament_auto_slowdown.set(value());
+    stuck_filament::load_auto_slowdown();
+}
+
+/*****************************************************************************/
+// MI_JOLT_SLOWDOWN_STEP
+/*****************************************************************************/
+static const NumericInputConfig jolt_slowdown_step_config {
+    .min_value = 1,
+    .max_value = 50,
+    .unit = Unit::percent,
+};
+
+MI_JOLT_SLOWDOWN_STEP::MI_JOLT_SLOWDOWN_STEP()
+    : WiSpin(config_store().jolt_slowdown_step_percent.get(), jolt_slowdown_step_config, _(label)) {}
+
+void MI_JOLT_SLOWDOWN_STEP::OnClick() {
+    config_store().jolt_slowdown_step_percent.set(static_cast<uint8_t>(value()));
+    stuck_filament::load_auto_slowdown();
+}
+
+/*****************************************************************************/
+// MI_JOLT_SLOWDOWN_LIMIT
+/*****************************************************************************/
+static const NumericInputConfig jolt_slowdown_limit_config {
+    .min_value = 10,
+    .max_value = 100,
+    .step = 5,
+    .unit = Unit::percent,
+};
+
+MI_JOLT_SLOWDOWN_LIMIT::MI_JOLT_SLOWDOWN_LIMIT()
+    : WiSpin(config_store().jolt_slowdown_limit_percent.get(), jolt_slowdown_limit_config, _(label)) {}
+
+void MI_JOLT_SLOWDOWN_LIMIT::OnClick() {
+    config_store().jolt_slowdown_limit_percent.set(static_cast<uint8_t>(value()));
+    stuck_filament::load_auto_slowdown();
 }
 #endif
 

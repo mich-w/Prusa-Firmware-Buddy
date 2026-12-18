@@ -39,6 +39,9 @@
 #include <screen_menu_filament.hpp>
 #include <screen_printer_setup.hpp>
 #include <screen/screen_menu_printer_functions.hpp>
+#if HAS_LOADCELL() && !HAS_INDX()
+    #include <screen/screen_menu_stuck_filament.hpp>
+#endif
 
 #include <screen/filament/screen_filament_management.hpp>
 #include <screen/filament/screen_filament_management_list.hpp>
@@ -163,6 +166,9 @@ template struct MI_SCREEN_CTOR<ScreenFactoryReset>;
 template struct MI_SCREEN_CTOR<ScreenMenuInputShaper>;
 template struct MI_SCREEN_CTOR<ScreenPrinterSetup>;
 template struct MI_SCREEN_CTOR<ScreenMenuPrinterFunctions>;
+#if HAS_LOADCELL() && !HAS_INDX()
+template struct MI_SCREEN_CTOR<ScreenMenuStuckFilament>;
+#endif
 
 #if DEVELOPMENT_ITEMS()
 template struct MI_SCREEN_CTOR<ScreenMenuAdvancedFooterSettings>;

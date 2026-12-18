@@ -46,7 +46,7 @@ using ScreenMenuPrinterFunctions_ = BasicScreenMenu<
 
 // Stucksities, runouts, emergencies
 #if HAS_LOADCELL() && !HAS_INDX()
-    MI_STUCK_FILAMENT_DETECTION,
+    MI_STUCK_FILAMENT,
 #endif
 #if HAS_CRASH_DETECTION()
     MI_GCODE_INTERRUPTS,

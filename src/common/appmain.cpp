@@ -62,6 +62,7 @@
 #if HAS_LOADCELL()
     #include "loadcell.hpp"
     #include "feature/prusa/e-stall_detector.h"
+    #include <feature/stuck_filament/stuck_filament.hpp>
 #endif
 
 #include <option/has_loadcell_hx717.h>
@@ -193,6 +194,7 @@ static void app_setup(void) {
     if (config_store().stuck_filament_detection.get()) {
         EMotorStallDetector::Instance().SetEnabled();
     } // else keep it disabled (which is the default)
+    stuck_filament::load_threshold();
 
     if (config_store().loadcell_scale.get() != config_store_ns::defaults::loadcell_scale) {
         loadcell.SetScale(config_store().loadcell_scale.get());
