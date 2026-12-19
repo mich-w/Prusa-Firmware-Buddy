@@ -6,6 +6,8 @@
 #include "print_utils.hpp"
 #include <buddy/ffconf.h>
 #include "ScreenHandler.hpp"
+#include <cinttypes>
+#include <cstdio>
 #include <ctime>
 #include "../lang/format_print_will_end.hpp"
 #include "utility_extensions.hpp"
@@ -19,6 +21,9 @@
 #include <option/has_crash_detection.h>
 #include <option/has_human_interactions.h>
 #include <option/has_loadcell.h>
+#if HAS_LOADCELL()
+    #include <feature/stuck_filament/stuck_filament.hpp>
+#endif
 #include <option/has_mmu2.h>
 #include <option/has_toolchanger.h>
 #include <option/has_tool_crash_recovery.h>
@@ -528,6 +533,9 @@ bool screen_printing_data_t::update_validities() {
     update_validity(CurrentlyShowing::end_time, new_end_time_valid);
     update_validity(CurrentlyShowing::remaining_time, new_remaining_time_valid);
     update_validity(CurrentlyShowing::time_to_change, new_time_to_change_valid);
+    #if HAS_LOADCELL()
+    update_validity(CurrentlyShowing::extruder_jolts, stuck_filament::ms_since_last_jolt().has_value());
+    #endif
 
     return changed;
 }
@@ -567,6 +575,21 @@ void screen_printing_data_t::updateTimes() {
     if (!w_etime_value.HasVisibleFlag() || !w_etime_label.HasVisibleFlag()) {
         return;
     }
+
+    #if HAS_LOADCELL()
+    const uint32_t jolts = stuck_filament::ms_since_last_jolt() ? stuck_filament::print_stats().jolts : 0;
+    if (jolts > announced_jolts) {
+        // Bring a new jolt to the front instead of waiting for its turn
+        if (update_validities()) {
+            valid_count = reindex_rotating_circles();
+            rotating_circles.set_max_circles(valid_count);
+        }
+        currently_showing = CurrentlyShowing::extruder_jolts;
+        rotating_circles.set_index(currently_showing_valid[currently_showing].second);
+        last_update_time_s = ticks_s();
+    }
+    announced_jolts = jolts;
+    #endif
 
     if (auto now = ticks_s(); now - last_update_time_s > rotation_time_s) {
         // do rotation
@@ -622,6 +645,13 @@ void screen_printing_data_t::updateTimes() {
         w_etime_label.SetText(_("Next change in"));
         PrintTime::print_formatted_duration(time_to_change, w_etime_value_buffer);
         break;
+    #if HAS_LOADCELL()
+    case CurrentlyShowing::extruder_jolts:
+        w_etime_label.SetText(_("Extruder jolts"));
+        snprintf(w_etime_value_buffer.data(), w_etime_value_buffer.size(), "%" PRIu32, stuck_filament::print_stats().jolts);
+        break;
+    #endif
+
     case CurrentlyShowing::_count:
         debug_assert(false); // invalid value, should never happen
         break;
@@ -629,7 +659,11 @@ void screen_printing_data_t::updateTimes() {
 
     // Add unknown marker
     // (time since start is always exact, not influenced by the print speed)
-    if (marlin_vars().print_speed != 100 && currently_showing != CurrentlyShowing::time_since_start) {
+    if (marlin_vars().print_speed != 100 && currently_showing != CurrentlyShowing::time_since_start
+    #if HAS_LOADCELL()
+        && currently_showing != CurrentlyShowing::extruder_jolts
+    #endif
+    ) {
         strlcat(w_etime_value_buffer.data(), "?", w_etime_value_buffer.size());
     }
 

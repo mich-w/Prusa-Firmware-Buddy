@@ -15,6 +15,10 @@
 #include "timing.h"
 
 #include <option/has_esp.h>
+#include <option/has_loadcell.h>
+#if HAS_LOADCELL()
+    #include <feature/stuck_filament/stuck_filament.hpp>
+#endif
 #if HAS_ESP()
     #include <espif.h>
 #endif
@@ -143,6 +147,17 @@ void window_header_t::updateConnect(bool iface_up) {
 }
 #endif
 
+#if HAS_LOADCELL()
+void window_header_t::update_jolt() {
+    static constexpr uint32_t recent_jolt_ms = 60'000;
+    const auto since_jolt_ms = stuck_filament::ms_since_last_jolt();
+    icon_jolt.set_visible(since_jolt_ms.has_value());
+    if (since_jolt_ms) {
+        icon_jolt.set_shadow(*since_jolt_ms > recent_jolt_ms);
+    }
+}
+#endif
+
 void window_header_t::updateTransfer() {
     auto status = transfers::Monitor::instance.status();
     auto transfer_progress = status ? std::optional<uint8_t>(0.5f + status.value().progress_estimate() * 100) : std::nullopt;
@@ -263,6 +278,9 @@ void window_header_t::updateAllRects() {
 #if BUDDY_ENABLE_CONNECT()
     maybe_update(icon_connect, icon_connect.resource()->w);
 #endif // BUDDY_ENABLE_CONNECT()
+#if HAS_LOADCELL()
+    maybe_update(icon_jolt, icon_jolt.resource()->w);
+#endif
 
     auto label_width = current_offset - GuiDefaults::HeaderPadding.left;
 
@@ -284,6 +302,9 @@ void window_header_t::updateIcons() {
     updateTransfer();
     updateTime();
     update_bed_info();
+#if HAS_LOADCELL()
+    update_jolt();
+#endif
 
 #if !HAS_MINI_DISPLAY()
     icon_metrics.set_visible(config_store().enable_metrics.get());
@@ -310,6 +331,9 @@ window_header_t::window_header_t(window_t *parent, const string_view_utf8 &txt)
 #if BUDDY_ENABLE_CONNECT()
     , icon_connect(this, first_rect_doesnt_matter, &img::connect_16x16)
 #endif // BUDDY_ENABLE_CONNECT()
+#if HAS_LOADCELL()
+    , icon_jolt(this, first_rect_doesnt_matter, &img::warning_16x16)
+#endif
     , bed_text(this, first_rect_doesnt_matter, is_multiline::no)
     , bed_icon(this, first_rect_doesnt_matter, &img::heatbed_16x16)
 #if HAS_MINI_DISPLAY()
@@ -327,6 +351,10 @@ window_header_t::window_header_t(window_t *parent, const string_view_utf8 &txt)
     icon_usb.SetAlignment(Align_t::LeftCenter());
     icon_network.SetAlignment(Align_t::LeftCenter());
     icon_transfer.SetAlignment(Align_t::LeftCenter());
+#if HAS_LOADCELL()
+    icon_jolt.SetAlignment(Align_t::LeftCenter());
+    icon_jolt.Hide();
+#endif
 
     bed_text.set_font(GuiDefaults::HeaderTextFont);
     bed_icon.SetAlignment(Align_t::LeftCenter());

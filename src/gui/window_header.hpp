@@ -9,6 +9,7 @@
 #include <guiconfig/guiconfig.h>
 
 #include <option/buddy_enable_connect.h>
+#include <option/has_loadcell.h>
 
 struct window_header_t : public window_frame_t {
 
@@ -31,6 +32,9 @@ struct window_header_t : public window_frame_t {
 #if BUDDY_ENABLE_CONNECT()
     window_icon_t icon_connect; /// Icon switches between connect_16x16 and set_ready_16x16
 #endif // BUDDY_ENABLE_CONNECT()
+#if HAS_LOADCELL()
+    window_icon_t icon_jolt; /// Extruder jolts during the running print; shadowed once the latest one is not recent
+#endif
     window_text_t bed_text;
     window_icon_t bed_icon;
     uint32_t bed_last_change_ms { 0 }; // stores timestamp for bed blinking
@@ -55,6 +59,9 @@ struct window_header_t : public window_frame_t {
     void update_bed_info();
 #if BUDDY_ENABLE_CONNECT()
     void updateConnect(bool iface_up);
+#endif
+#if HAS_LOADCELL()
+    void update_jolt();
 #endif
 
     int8_t cached_wifi_strength_ = 0;

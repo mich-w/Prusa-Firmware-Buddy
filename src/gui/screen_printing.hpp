@@ -12,6 +12,7 @@
 #include <guiconfig/guiconfig.h>
 #include <buddy/filename_defs.hpp>
 #include <option/developer_mode.h>
+#include <option/has_loadcell.h>
 #include <array>
 #include <window_progress.hpp>
 #include "screen_printing_end_result.hpp"
@@ -109,6 +110,9 @@ class screen_printing_data_t : public ScreenPrintingModel {
         end_time, // 'date' of end of print
         time_to_change, // m600 / m601
         time_since_start, // real printing time since start
+    #if HAS_LOADCELL()
+        extruder_jolts, // jolts of the running print, shown once there is one
+    #endif
         _count,
     };
 
@@ -124,8 +128,14 @@ class screen_printing_data_t : public ScreenPrintingModel {
             { CurrentlyShowing::end_time, { true, 1 } },
             { CurrentlyShowing::time_to_change, { true, 2 } },
             { CurrentlyShowing::time_since_start, { true, 3 } },
+    #if HAS_LOADCELL()
+            { CurrentlyShowing::extruder_jolts, { true, 4 } },
+    #endif
         }
     };
+    #if HAS_LOADCELL()
+    uint32_t announced_jolts { 0 }; // jolts of the running print already brought to the front
+    #endif
 #endif
 
     window_text_t message_popup;

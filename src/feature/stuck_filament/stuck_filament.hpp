@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 /// Print-level handling of the extruder jolts seen by the stuck filament detector:
 /// per-print statistics and the optional automatic slowdown.
@@ -45,5 +46,9 @@ Stats print_stats();
 
 /// Statistics of all prints including the running one; peaks are not tracked.
 Stats total_stats();
+
+/// How long ago the running print saw its latest jolt.
+/// Empty when not printing or when the print has had no jolt yet.
+std::optional<uint32_t> ms_since_last_jolt();
 
 } // namespace stuck_filament
