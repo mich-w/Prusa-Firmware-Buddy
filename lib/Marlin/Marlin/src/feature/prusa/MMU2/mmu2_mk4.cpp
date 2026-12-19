@@ -1,5 +1,7 @@
 #include "mmu2_mk4.h"
 
+#include <algorithm>
+
 #include <option/has_mmu2.h>
 
 #ifndef UNITTEST
@@ -294,6 +296,52 @@ enum MK4Register : uint8_t {
 };
 
 bool __attribute__((noinline)) MMU2::WriteRegister(uint8_t address, uint16_t data) {
+    for (size_t i = 0; i < stealth_limited_registers.size(); ++i) {
+        if (address == (uint8_t)stealth_limited_registers[i].address) {
+            stealth_limited_requests[i] = data;
+            data = stealth_limited_value(i);
+            break;
+        }
+    }
+    return write_register_raw(address, data);
+}
+
+uint16_t MMU2::stealth_limited_value(size_t index) const {
+    const uint16_t stealth_max = stealth_limited_registers[index].stealth_max;
+    const uint16_t requested = stealth_limited_requests[index].value_or(stealth_max);
+    return stealth_mode ? std::min(requested, stealth_max) : requested;
+}
+
+void MMU2::set_stealth_mode(bool stealth) {
+    stealth_mode = stealth;
+    stealth_limits_pending = true;
+    if (State() == xState::Active) {
+        write_stealth_limits();
+        return;
+    }
+
+    // The MMU may be reconnecting without a restart, keeping its values; the next command writes them.
+    // The slow feed rate is also sent upon line up.
+    for (size_t i = 0; i < stealth_limited_registers.size(); ++i) {
+        if (stealth_limited_registers[i].address == Register::Pulley_Slow_Feedrate && stealth_limited_requests[i].has_value()) {
+            logic.PlanPulleySlowFeedRate(stealth_limited_value(i));
+        }
+    }
+}
+
+void MMU2::write_stealth_limits() {
+    for (size_t i = 0; i < stealth_limited_registers.size(); ++i) {
+        if (!stealth_limited_requests[i].has_value()) {
+            continue; // the MMU default suits both modes
+        }
+        if (!write_register_raw((uint8_t)stealth_limited_registers[i].address, stealth_limited_value(i))) {
+            return;
+        }
+    }
+    stealth_limits_pending = false;
+}
+
+bool MMU2::write_register_raw(uint8_t address, uint16_t data) {
     if (!WaitForMMUReady()) {
         return false;
     }
@@ -567,6 +615,7 @@ bool MMU2::VerifyFilamentEnteredPTFE() {
 
 bool MMU2::ToolChangeCommonOnce(uint8_t slot) {
     static_assert(MAX_RETRIES > 1); // need >1 retries to do the cut in the last attempt
+    flush_stealth_limits();
     std::optional<float> firstUnloadEPosOnFSOff;
     for (uint8_t retries = MAX_RETRIES; retries; --retries) {
         for (;;) {
@@ -854,6 +903,7 @@ void MMU2::UnloadInner(PreUnloadPolicy preUnloadPolicy) {
         break;
     };
 
+    flush_stealth_limits();
     // we assume the printer managed to relieve filament tip from the gears,
     // so repeating that part in case of an MMU restart is not necessary
     for (;;) {
@@ -884,6 +934,7 @@ bool MMU2::unload() {
 }
 
 void MMU2::CutFilamentInner(uint8_t slot) {
+    flush_stealth_limits();
     for (;;) {
         Disable_E0();
         logic.CutFilament(slot);
@@ -944,6 +995,7 @@ bool MMU2::load_filament(uint8_t slot) {
     {
         CommandInProgressGuard cipg(CommandInProgress::LoadFilament, commandInProgressManager);
         SaveResumePos();
+        flush_stealth_limits();
         for (;;) {
             Disable_E0();
             logic.LoadFilament(slot);
@@ -1002,6 +1054,7 @@ bool MMU2::eject_filament(uint8_t slot, bool enableFullScreenMsg /* = true */) {
 
         CommandInProgressGuard cipg(CommandInProgress::EjectFilament, commandInProgressManager);
         SaveResumePos();
+        flush_stealth_limits();
         for (;;) {
             Disable_E0();
             logic.EjectFilament(slot);

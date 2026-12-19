@@ -539,3 +539,57 @@ TEST_CASE("Marlin::MMU2::MMU2 unload with preheat", "[Marlin][MMU2]") {
     mockLog.DeduplicateLog();
     CHECK(mockLog.MatchesExpected());
 }
+
+TEST_CASE("Marlin::MMU2::MMU2 stealth mode limits", "[Marlin][MMU2]") {
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+    MMU2::MMU2 mmu; // not started, nothing gets sent to the MMU
+
+    const auto value_of = [&](MMU2::Register address) {
+        for (size_t i = 0; i < mmu.stealth_limited_registers.size(); ++i) {
+            if (mmu.stealth_limited_registers[i].address == address) {
+                return mmu.stealth_limited_value(i);
+            }
+        }
+        FAIL("not a stealth limited register");
+        return uint16_t {};
+    };
+
+    mmu.WriteRegister((uint8_t)MMU2::Register::Pulley_Load_Feedrate, 140);
+    mmu.WriteRegister((uint8_t)MMU2::Register::Pulley_Slow_Feedrate, 50);
+    CHECK(value_of(MMU2::Register::Pulley_Load_Feedrate) == 140);
+
+    mmu.set_stealth_mode(true);
+    CHECK(value_of(MMU2::Register::Pulley_Load_Feedrate) == 95);
+    CHECK(value_of(MMU2::Register::Selector_Nominal_Feedrate) == 45);
+    CHECK(mmu.logic.PulleySlowFeedRate() == 20);
+
+    // slower than the default is kept
+    mmu.WriteRegister((uint8_t)MMU2::Register::Pulley_Load_Feedrate, 60);
+    CHECK(value_of(MMU2::Register::Pulley_Load_Feedrate) == 60);
+
+    mmu.set_stealth_mode(false);
+    CHECK(value_of(MMU2::Register::Pulley_Load_Feedrate) == 60);
+    CHECK(mmu.logic.PulleySlowFeedRate() == 50);
+}
+
+TEST_CASE("Marlin::MMU2::MMU2 stealth mode pending", "[Marlin][MMU2]") {
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+    MMU2::MMU2 mmu; // not started, so it cannot take any writes
+
+    SECTION("nothing requested") {
+        // the MMU defaults suit both modes, nothing to write even into an unreachable MMU
+        mmu.set_stealth_mode(true);
+        mmu.flush_stealth_limits();
+        CHECK_FALSE(mmu.stealth_limits_pending);
+    }
+
+    SECTION("requested") {
+        mmu.WriteRegister((uint8_t)MMU2::Register::Pulley_Load_Feedrate, 140);
+        mmu.set_stealth_mode(true);
+        CHECK(mmu.stealth_limits_pending);
+
+        // still unreachable, kept for the next command
+        mmu.flush_stealth_limits();
+        CHECK(mmu.stealth_limits_pending);
+    }
+}

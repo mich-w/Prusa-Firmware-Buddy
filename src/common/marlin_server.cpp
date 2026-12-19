@@ -1486,6 +1486,9 @@ static void settings_load() {
     marlin_vars().fan_check_enabled = config_store().fan_check_enabled.get();
 
     planner.set_stealth_mode(config_store().stealth_mode.get());
+#if HAS_MMU2()
+    MMU2::mmu2.set_stealth_mode(config_store().stealth_mode.get());
+#endif
 
     job_id = config_store().job_id.get();
 

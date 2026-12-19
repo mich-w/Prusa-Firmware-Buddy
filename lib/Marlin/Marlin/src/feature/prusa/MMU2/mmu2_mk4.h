@@ -14,8 +14,10 @@ typedef float feedRate_t;
 
 #else
     #include "protocol_logic.h"
+    #include <array>
     #include <atomic>
     #include <memory>
+    #include <optional>
     #include <option/has_mmu2_over_uart.h>
 #endif
 
@@ -108,6 +110,12 @@ public:
     /// @param data Data to write to register
     /// @returns true upon success
     bool WriteRegister(uint8_t address, uint16_t data);
+
+    /// In the printer's stealth mode, keeps the MMU feed rates and accelerations at most at the MMU FW defaults,
+    /// even when G-code (like the start G-code of a print profile) asks for more through WriteRegister.
+    /// Leaving stealth mode restores what the G-code asked for. Blocks while writing into an active MMU;
+    /// when the MMU is not active, the values get written before its next command.
+    void set_stealth_mode(bool stealth);
 
     /// The main loop of MMU processing.
     /// Doesn't loop (block) inside, performs just one step of logic state machines.
@@ -445,6 +453,42 @@ private:
     /// write a nonzero value into this register, it will screw up the load returned value (even if it went perfectly smooth on the machine)
     /// the register is decremented after each load to extr. automatically
     uint8_t failNextLoadToExtr = 0;
+
+    /// Writes into an MMU register without the stealth mode limits
+    bool write_register_raw(uint8_t address, uint16_t data);
+
+    struct StealthLimitedRegister {
+        Register address;
+        uint16_t stealth_max; ///< the MMU FW default
+    };
+    static constexpr std::array<StealthLimitedRegister, 8> stealth_limited_registers { {
+        { Register::Pulley_Unload_Feedrate, 95 }, // mm/s
+        { Register::Pulley_Acceleration, 800 }, // mm/s²
+        { Register::Selector_Acceleration, 200 }, // mm/s²
+        { Register::Idler_Acceleration, 500 }, // deg/s²
+        { Register::Pulley_Load_Feedrate, 95 }, // mm/s
+        { Register::Selector_Nominal_Feedrate, 45 }, // mm/s
+        { Register::Idler_Nominal_Feedrate, 300 }, // deg/s
+        { Register::Pulley_Slow_Feedrate, 20 }, // mm/s
+    } };
+    /// Values asked for through WriteRegister; empty when the MMU keeps its default
+    std::array<std::optional<uint16_t>, stealth_limited_registers.size()> stealth_limited_requests;
+    bool stealth_mode = false;
+    /// The MMU may not have the values of the current stealth mode yet
+    bool stealth_limits_pending = false;
+
+    /// @returns the value to write into the register stealth_limited_registers[index]
+    uint16_t stealth_limited_value(size_t index) const;
+
+    /// Writes the values of the current stealth mode into the MMU; they stay pending if the MMU is stopped
+    void write_stealth_limits();
+
+    /// To be called before issuing an MMU command
+    void flush_stealth_limits() {
+        if (stealth_limits_pending) {
+            write_stealth_limits();
+        }
+    }
 
     bool CheckFailLoadToExtr(bool b);
 

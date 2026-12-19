@@ -1,6 +1,23 @@
 #include "PrusaGcodeSuite.hpp"
 
 #include <module/planner.h>
+#include <option/has_mmu2.h>
+#if HAS_MMU2()
+    #include <feature/prusa/MMU2/mmu2_mk4.h>
+#endif
+
+namespace {
+
+void set_stealth_mode(bool stealth) {
+    config_store().stealth_mode.set(stealth);
+    planner.synchronize();
+    planner.set_stealth_mode(stealth);
+#if HAS_MMU2()
+    MMU2::mmu2.set_stealth_mode(stealth);
+#endif
+}
+
+} // namespace
 
 /** \addtogroup G-Codes
  * @{
@@ -15,12 +32,10 @@
  *
  *    M9140
  *
- * This affects time estimation and machine motion limits
+ * This affects time estimation and machine motion limits, and the MMU feed rates
  */
 void PrusaGcodeSuite::M9140() {
-    config_store().stealth_mode.set(false);
-    planner.synchronize();
-    planner.set_stealth_mode(false);
+    set_stealth_mode(false);
 
     SERIAL_ECHOLNPGM("Stealth mode disabled");
 }
@@ -56,12 +71,10 @@ void PrusaGcodeSuite::M9141() {
  *#### Parameters
  *
  *
- * This affects time estimation and machine motion limits
+ * This affects time estimation and machine motion limits, and the MMU feed rates
  */
 void PrusaGcodeSuite::M9150() {
-    config_store().stealth_mode.set(true);
-    planner.synchronize();
-    planner.set_stealth_mode(true);
+    set_stealth_mode(true);
 
     SERIAL_ECHOLNPGM("Stealth mode enabled");
 }
