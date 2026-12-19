@@ -170,4 +170,8 @@ std::optional<uint32_t> ms_since_last_jolt() {
     return static_cast<uint32_t>(ticks_diff(ticks_ms(), last_jolt_ms));
 }
 
+void clear_jolt_warning() {
+    jolt_seen = false;
+}
+
 } // namespace stuck_filament

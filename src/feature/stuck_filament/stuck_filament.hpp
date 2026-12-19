@@ -48,7 +48,11 @@ Stats print_stats();
 Stats total_stats();
 
 /// How long ago the running print saw its latest jolt.
-/// Empty when not printing or when the print has had no jolt yet.
+/// Empty when not printing, when the print has had no jolt yet or when the warning was cleared since.
+/// Drives the jolt warnings: the header icon, the print screen item and the status lights.
 std::optional<uint32_t> ms_since_last_jolt();
+
+/// Clears the jolt warnings of the running print until its next jolt. The statistics are kept.
+void clear_jolt_warning();
 
 } // namespace stuck_filament

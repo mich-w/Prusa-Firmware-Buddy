@@ -4,6 +4,7 @@
 #include <led_animation_controller/frame_animation.hpp>
 
 #include <freertos/mutex.hpp>
+#include <option/has_loadcell.h>
 
 namespace leds {
 
@@ -23,6 +24,10 @@ enum class StateAnimation : uint8_t {
     FilamentRemoved,
     Inserting,
     Loading,
+#endif
+#if HAS_LOADCELL()
+    /// Printing, with an extruder jolt the user has not cleared yet
+    Anomaly,
 #endif
     Error,
     _last = Error,

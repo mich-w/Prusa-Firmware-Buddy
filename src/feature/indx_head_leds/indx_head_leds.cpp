@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <optional>
 
+#include <option/has_loadcell.h>
+
 namespace indx_head_leds {
 
 namespace {
@@ -30,16 +32,22 @@ namespace {
     static constexpr LedSetting red = { .color = Color::from_rgb(127, 0, 0), .mode = Mode::solid, .period_ms = 500 };
     static constexpr LedSetting green = { .color = Color::from_rgb(0, 127, 0), .mode = Mode::solid, .period_ms = 500 };
     static constexpr LedSetting blue = { .color = Color::from_rgb(0, 0, 127), .mode = Mode::solid, .period_ms = 500 };
+#if HAS_LOADCELL()
+    static constexpr LedSetting orange = { .color = Color::from_rgb(127, 32, 0), .mode = Mode::solid, .period_ms = 500 };
+#endif
 
     constexpr EnumArray<StateAnimation, LedSetting, static_cast<int>(StateAnimation::_last) + 1> palette {
         { StateAnimation::Idle, off },
-        { StateAnimation::Printing, blue },
-        { StateAnimation::Finished, green },
-        { StateAnimation::Aborted, off },
-        { StateAnimation::Warning, red },
-        { StateAnimation::PowerPanic, red },
-        { StateAnimation::PowerUp, green },
-        { StateAnimation::Error, red },
+            { StateAnimation::Printing, blue },
+            { StateAnimation::Finished, green },
+            { StateAnimation::Aborted, off },
+            { StateAnimation::Warning, red },
+            { StateAnimation::PowerPanic, red },
+            { StateAnimation::PowerUp, green },
+#if HAS_LOADCELL()
+            { StateAnimation::Anomaly, orange },
+#endif
+            { StateAnimation::Error, red },
     };
 
     constexpr Color color_off = Color::from_rgb(0, 0, 0);

@@ -44,6 +44,9 @@
 /*****************************************************************************/
 // parent alias
 using ScreenMenuTune__ = ScreenMenu<EFooter::On, MI_RETURN,
+#if HAS_LOADCELL()
+    MI_CLEAR_WARNINGS,
+#endif
 #if !HAS_LOADCELL()
     MI_LIVE_ADJUST_Z, // position without loadcell
 #endif

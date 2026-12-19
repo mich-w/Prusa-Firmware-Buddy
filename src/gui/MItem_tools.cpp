@@ -254,6 +254,20 @@ void MI_JOLT_SLOWDOWN_LIMIT::OnClick() {
 }
 #endif
 
+#if HAS_LOADCELL()
+/*****************************************************************************/
+// MI_CLEAR_WARNINGS
+/*****************************************************************************/
+MI_CLEAR_WARNINGS::MI_CLEAR_WARNINGS()
+    : IWindowMenuItem(_(label), nullptr, is_enabled_t::yes, stuck_filament::ms_since_last_jolt() ? is_hidden_t::no : is_hidden_t::yes) {}
+
+void MI_CLEAR_WARNINGS::click(IWindowMenu & /*window_menu*/) {
+    stuck_filament::clear_jolt_warning();
+    // Hiding the focused item would leave the menu without focus
+    set_enabled(false);
+}
+#endif
+
 /*****************************************************************************/
 // MI_STEALTH_MODE
 /*****************************************************************************/

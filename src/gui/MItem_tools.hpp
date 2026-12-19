@@ -117,6 +117,20 @@ protected:
 };
 #endif
 
+#if HAS_LOADCELL()
+/// Clears the warnings of the running print: the header icon, the print screen item and the
+/// orange status lights after an extruder jolt. Shown only while there is a warning to clear.
+class MI_CLEAR_WARNINGS : public IWindowMenuItem {
+    constexpr static const char *const label = N_("Clear Warnings");
+
+public:
+    MI_CLEAR_WARNINGS();
+
+protected:
+    virtual void click(IWindowMenu &window_menu) override;
+};
+#endif
+
 class MI_STEALTH_MODE : public WI_ICON_SWITCH_OFF_ON_t {
     constexpr static const char *const label = N_("Stealth Mode");
 
