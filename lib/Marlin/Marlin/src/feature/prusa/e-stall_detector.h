@@ -12,7 +12,7 @@ public:
     constexpr MotorStallFilter() = default;
     ~MotorStallFilter() = default;
 
-    static constexpr float default_detection_threshold = 700'000.F;
+    static constexpr float default_detection_threshold = 500'000.F;
 
     bool ProcessSample(int32_t value);
 

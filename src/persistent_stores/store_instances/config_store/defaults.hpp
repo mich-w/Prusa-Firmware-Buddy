@@ -314,7 +314,7 @@ namespace defaults {
 
 #if HAS_LOADCELL()
     inline constexpr float loadcell_scale { 0.0f };
-    inline constexpr uint16_t stuck_filament_threshold_k { 700 };
+    inline constexpr uint16_t stuck_filament_threshold_k { 500 };
     inline constexpr uint8_t jolt_slowdown_step_percent { 10 };
     inline constexpr uint8_t jolt_slowdown_limit_percent { 50 };
 #endif // HAS_LOADCELL()

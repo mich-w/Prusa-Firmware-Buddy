@@ -80,7 +80,7 @@ void m591_no_parser(std::optional<bool> opt_enable_e_stall, std::optional<uint16
  *#### Parameters
  *
  * - `S` - Enable / Disable
- * - `T` - detection threshold, in thousands of the raw filter response (default 700)
+ * - `T` - detection threshold, in thousands of the raw filter response (default 500)
  * - `P` - change of `S` and `T` is permanent
  * - `R` - restore the enabled state and the threshold, this parameter has priority over `S`, `T` and `P` and discards them
  * - `I` - ignore this many skips before reporting (0 = report immediatelly, 1 - report the second if within the forget time)
