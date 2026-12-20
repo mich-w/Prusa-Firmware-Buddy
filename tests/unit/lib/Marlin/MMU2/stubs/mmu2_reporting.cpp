@@ -1,6 +1,8 @@
 #include <mmu2_reporting.h>
 #include "stub_interfaces.h"
 
+void (*error_screen_input)() = nullptr;
+
 namespace MMU2 {
 
 // beware:
@@ -19,7 +21,9 @@ void EndReport(ProgressData d) {
 }
 
 void CheckErrorScreenUserInput() {
-    // Do nothing
+    if (error_screen_input) {
+        error_screen_input();
+    }
 }
 
 /// @brief Called when the MMU or MK3S sends operation error (even repeatedly).

@@ -277,7 +277,10 @@ bool MMU2::ReadRegister(uint8_t address) {
     }
     do {
         logic.ReadRegister(address); // we may signal the accepted/rejected status of the response as return value of this function
-    } while (!manage_response(false, false));
+    } while (!manage_response(false, false) && !operation_aborted);
+    if (operation_aborted) {
+        return false;
+    }
 
     // Update cached value
     lastReadRegisterValue = logic.rsp.paramValue;
@@ -370,9 +373,9 @@ bool MMU2::write_register_raw(uint8_t address, uint16_t data) {
 
     do {
         logic.WriteRegister(address, data); // we may signal the accepted/rejected status of the response as return value of this function
-    } while (!manage_response(false, false));
+    } while (!manage_response(false, false) && !operation_aborted);
 
-    return true;
+    return !operation_aborted;
 }
 
 void MMU2::mmu_loop() {
@@ -418,6 +421,41 @@ void MMU2::Stop() {}
 void MMU2::Reset(ResetForm /*level*/) {}
 void MMU2::mmu_loop() {}
 #endif
+
+MMU2::OperationScope::OperationScope(MMU2 &mmu)
+    : mmu(mmu) {
+    if (mmu.operation_depth++ == 0) {
+        mmu.last_operation_aborted = false;
+    }
+}
+
+MMU2::OperationScope::~OperationScope() {
+    if (--mmu.operation_depth == 0) {
+        mmu.last_operation_aborted = mmu.operation_aborted;
+        mmu.operation_aborted = false;
+    }
+}
+
+void MMU2::abort_operation() {
+    if (operation_depth == 0 || operation_aborted) {
+        return;
+    }
+    LogEchoEvent_P(PSTR("Operation aborted"));
+    operation_aborted = true;
+    logic.ResetRetryAttempts();
+
+    // The MMU leaves its error state only by a retry or a reset
+    if (lastErrorSource == ErrorSourceMMU) {
+        Reset(CutThePower);
+    }
+    ClearPrinterError();
+
+    // Nothing is going to resume: the head stays parked and the nozzle as it is
+    if (mmu_print_saved & SavedState::ParkExtruder) {
+        marlin_clear_print_state_in_ram();
+    }
+    mmu_print_saved = SavedState::None;
+}
 
 void MMU2::CheckFINDARunout() {
     // Check for FINDA filament runout
@@ -669,6 +707,9 @@ bool MMU2::ToolChangeCommonOnce(uint8_t slot) {
                     break;
                 }
             }
+            if (operation_aborted) {
+                return false;
+            }
             // otherwise: failed to perform the command - unload first and then let it run again
             IncrementMMUFails();
 
@@ -677,6 +718,9 @@ bool MMU2::ToolChangeCommonOnce(uint8_t slot) {
             // if the extruder has been parked, it will get unparked once the ToolChange command finishes OK
             // - so no ResumeUnpark() at this spot
             UnloadInner(PreUnloadPolicy::RelieveFilament);
+            if (operation_aborted) {
+                return false;
+            }
             // if we run out of retries, we must do something ... may be raise an error screen and allow the user to do something
             // but honestly - if the MMU restarts during every toolchange,
             // something else is seriously broken and stopping a print is probably our best option.
@@ -692,11 +736,17 @@ bool MMU2::ToolChangeCommonOnce(uint8_t slot) {
                 // Must wait for the MMU to finish its operation
                 // - the PrematureFinish-exit from manage_response brought a nasty edge case
                 // - but since this is "just" error recovery, it can wait a bit longer
+                if (operation_aborted) {
+                    return false;
+                }
             }
 
             UnloadInner(PreUnloadPolicy::ExtraRelieveHotFilament);
             if (retries == 2 && cutter_enabled()) {
                 CutFilamentInner(slot); // try cutting filament tip at the last attempt
+            }
+            if (operation_aborted) {
+                return false;
             }
         }
     }
@@ -710,6 +760,9 @@ void MMU2::ToolChangeCommon(uint8_t slot) {
         if (planner_draining()) {
             return; // power panic happening, pretend the G-code finished ok
         }
+        if (operation_aborted) {
+            return;
+        }
         // failed autoretry, report an error by forcing a "printer" error into the MMU infrastructure - it is a hack to leverage existing code
         // @@TODO theoretically logic layer may not need to be spoiled with the printer error - may be just the manage_response needs it...
         logic.SetPrinterError(ErrorCode::LOAD_TO_EXTRUDER_FAILED);
@@ -718,6 +771,9 @@ void MMU2::ToolChangeCommon(uint8_t slot) {
         // If manage_response returns false at this spot (MMU operation interrupted aka MMU reset)
         // we can safely continue because the MMU is not doing an operation now.
         static_cast<void>(manage_response(true, true)); // yes, I'd like to silence [[nodiscard]] warning at this spot by casting to void
+        if (operation_aborted) {
+            return;
+        }
     }
 
     extruder = slot; // filament change is finished
@@ -728,6 +784,7 @@ void MMU2::ToolChangeCommon(uint8_t slot) {
 }
 
 bool MMU2::tool_change(uint8_t slot) {
+    OperationScope operation(*this);
     if (!WaitForMMUReady()) {
         return false;
     }
@@ -738,7 +795,9 @@ bool MMU2::tool_change(uint8_t slot) {
             !marlin_printingIsActive()) {
             // If Tcodes are used manually through the serial
             // we need to unload manually as well -- but only if FINDA detects filament
-            unload();
+            if (!unload()) {
+                return false;
+            }
         }
 
         CommandInProgressGuard cipg(CommandInProgress::ToolChange, commandInProgressManager);
@@ -747,10 +806,11 @@ bool MMU2::tool_change(uint8_t slot) {
         planner_synchronize();
         ToolChangeCommon(slot);
     }
-    return true;
+    return !operation_aborted;
 }
 
 bool MMU2::tool_change_full(uint8_t slot) {
+    OperationScope operation(*this);
     if (!WaitForMMUReady()) {
         return false;
     }
@@ -764,13 +824,18 @@ bool MMU2::tool_change_full(uint8_t slot) {
             nozzle_park();
         }
 
-        unload();
+        if (!unload()) {
+            return false;
+        }
 
         CommandInProgressGuard cipg(CommandInProgress::ToolChange, commandInProgressManager);
         FSensorBlockRunout blockRunout;
         BlockEStallDetection blockEStallDetection;
         planner_synchronize();
         ToolChangeCommon(slot);
+        if (operation_aborted) {
+            return false;
+        }
 
         execute_load_to_nozzle_sequence();
 
@@ -790,6 +855,7 @@ bool MMU2::tool_change_full(uint8_t slot) {
 ///- Tx Same as T?, except nozzle doesn't have to be preheated. Tc must be placed after extruder nozzle is preheated to finish filament load.
 ///- Tc Load to nozzle after filament was prepared by Tx and extruder nozzle is already heated.
 bool MMU2::tool_change(char code, uint8_t slot) {
+    OperationScope operation(*this);
     if (!WaitForMMUReady()) {
         return false;
     }
@@ -816,7 +882,7 @@ bool MMU2::tool_change(char code, uint8_t slot) {
     } break;
     }
 
-    return true;
+    return !operation_aborted;
 }
 
 void MMU2::get_statistics() {
@@ -912,6 +978,9 @@ void MMU2::UnloadInner(PreUnloadPolicy preUnloadPolicy) {
         if (manage_response(false, true)) {
             break;
         }
+        if (operation_aborted) {
+            return;
+        }
         IncrementMMUFails();
     }
     MakeSound(Confirm);
@@ -922,6 +991,7 @@ void MMU2::UnloadInner(PreUnloadPolicy preUnloadPolicy) {
 }
 
 bool MMU2::unload() {
+    OperationScope operation(*this);
     if (!WaitForMMUReady()) {
         return false;
     }
@@ -929,6 +999,9 @@ bool MMU2::unload() {
     UnloadObeyAutoRetracted();
 
     ScreenUpdateEnable();
+    if (operation_aborted) {
+        return false;
+    }
     marlin_finalize_unload();
     return true;
 }
@@ -938,7 +1011,7 @@ void MMU2::CutFilamentInner(uint8_t slot) {
     for (;;) {
         Disable_E0();
         logic.CutFilament(slot);
-        if (manage_response(false, true)) {
+        if (manage_response(false, true) || operation_aborted) {
             break;
         }
         IncrementMMUFails();
@@ -946,6 +1019,7 @@ void MMU2::CutFilamentInner(uint8_t slot) {
 }
 
 bool MMU2::cut_filament(uint8_t slot, bool enableFullScreenMsg /*= true*/) {
+    OperationScope operation(*this);
     if (!WaitForMMUReady()) {
         return false;
     }
@@ -954,22 +1028,21 @@ bool MMU2::cut_filament(uint8_t slot, bool enableFullScreenMsg /*= true*/) {
     if (enableFullScreenMsg) {
         FullScreenMsgCut(slot);
     }
-    {
-        if (FindaDetectsFilament()) {
-            unload();
-        }
-
+    if (!FindaDetectsFilament() || unload()) {
         CommandInProgressGuard cipg(CommandInProgress::CutFilament, commandInProgressManager);
         CutFilamentInner(slot);
-        extruder = MMU2_NO_TOOL;
-        tool_change_extruder = MMU2_NO_TOOL;
-        MakeSound(SoundType::Confirm);
+        if (!operation_aborted) {
+            extruder = MMU2_NO_TOOL;
+            tool_change_extruder = MMU2_NO_TOOL;
+            MakeSound(SoundType::Confirm);
+        }
     }
     ScreenUpdateEnable();
-    return true;
+    return !operation_aborted;
 }
 
 bool MMU2::loading_test(uint8_t slot) {
+    OperationScope operation(*this);
     FullScreenMsgTest(slot);
     {
         CommandInProgressGuard cipg(CommandInProgress::TestLoad, commandInProgressManager);
@@ -978,14 +1051,17 @@ bool MMU2::loading_test(uint8_t slot) {
         // Allow cold extrusion since Tx only loads to the gears not nozzle
         mapi::ColdExtrudeGuard cold_extrude_guard;
         ToolChangeCommon(slot);
-        planner_synchronize();
-        UnloadInner(PreUnloadPolicy::RelieveFilament);
+        if (!operation_aborted) {
+            planner_synchronize();
+            UnloadInner(PreUnloadPolicy::RelieveFilament);
+        }
     }
     ScreenUpdateEnable();
-    return true;
+    return !operation_aborted;
 }
 
 bool MMU2::load_filament(uint8_t slot) {
+    OperationScope operation(*this);
     if (!WaitForMMUReady()) {
         return false;
     }
@@ -999,18 +1075,21 @@ bool MMU2::load_filament(uint8_t slot) {
         for (;;) {
             Disable_E0();
             logic.LoadFilament(slot);
-            if (manage_response(false, false)) {
+            if (manage_response(false, false) || operation_aborted) {
                 break;
             }
             IncrementMMUFails();
         }
-        MakeSound(SoundType::Confirm);
+        if (!operation_aborted) {
+            MakeSound(SoundType::Confirm);
+        }
     }
     ScreenUpdateEnable();
-    return true;
+    return !operation_aborted;
 }
 
 bool MMU2::load_filament_to_nozzle(uint8_t slot) {
+    OperationScope operation(*this);
     if (!WaitForMMUReady()) {
         return false;
     }
@@ -1023,22 +1102,24 @@ bool MMU2::load_filament_to_nozzle(uint8_t slot) {
         if (extruder != MMU2_NO_TOOL) { // we already have some filament loaded - free it + shape its tip properly
             UnloadObeyAutoRetracted();
         }
-        WaitForHotendTargetTempBeep(); // heat up to target temp of the new filament
-        {
+        if (!operation_aborted) {
+            WaitForHotendTargetTempBeep(); // heat up to target temp of the new filament
             FSensorBlockRunout blockRunout;
             BlockEStallDetection blockEStallDetection;
             ToolChangeCommon(slot);
-
+        }
+        if (!operation_aborted) {
             // Finish loading to the nozzle with finely tuned steps.
             execute_load_to_nozzle_sequence();
+            MakeSound(Confirm);
         }
-        MakeSound(Confirm);
     }
     ScreenUpdateEnable();
-    return true;
+    return !operation_aborted;
 }
 
 bool MMU2::eject_filament(uint8_t slot, bool enableFullScreenMsg /* = true */) {
+    OperationScope operation(*this);
     if (!WaitForMMUReady()) {
         return false;
     }
@@ -1047,28 +1128,26 @@ bool MMU2::eject_filament(uint8_t slot, bool enableFullScreenMsg /* = true */) {
     if (enableFullScreenMsg) {
         FullScreenMsgEject(slot);
     }
-    {
-        if (FindaDetectsFilament()) {
-            unload();
-        }
-
+    if (!FindaDetectsFilament() || unload()) {
         CommandInProgressGuard cipg(CommandInProgress::EjectFilament, commandInProgressManager);
         SaveResumePos();
         flush_stealth_limits();
         for (;;) {
             Disable_E0();
             logic.EjectFilament(slot);
-            if (manage_response(false, true)) {
+            if (manage_response(false, true) || operation_aborted) {
                 break;
             }
             IncrementMMUFails();
         }
-        extruder = MMU2_NO_TOOL;
-        tool_change_extruder = MMU2_NO_TOOL;
-        MakeSound(Confirm);
+        if (!operation_aborted) {
+            extruder = MMU2_NO_TOOL;
+            tool_change_extruder = MMU2_NO_TOOL;
+            MakeSound(Confirm);
+        }
     }
     ScreenUpdateEnable();
-    return true;
+    return !operation_aborted;
 }
 
 void MMU2::Button(uint8_t index) {
@@ -1251,6 +1330,10 @@ bool MMU2::manage_response(const bool move_axes, const bool turn_off_nozzle) {
     LongTimer nozzleTimeout;
 
     for (;;) {
+        if (operation_aborted) {
+            return false;
+        }
+
         // in our new implementation, we know the exact state of the MMU at any moment, we do not have to wait for a timeout
         // So in this case we shall decide if the operation is:
         // - still running -> wait normally in idle()
@@ -1259,6 +1342,9 @@ bool MMU2::manage_response(const bool move_axes, const bool turn_off_nozzle) {
         marlin_idle(true); // calls LogicStep() and remembers its return status
         if (planner_draining()) {
             return true; // power panic happening, pretend we finished OK (and hope for the best).
+        }
+        if (operation_aborted) {
+            return false;
         }
 
         // @@TODO Ugly hack to prevent starting the cooling timer after being stopped

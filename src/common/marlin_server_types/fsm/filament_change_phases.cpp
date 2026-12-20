@@ -76,7 +76,7 @@ constinit const EnumArray<PhasesLoadUnload, PhaseResponses, CountPhases<PhasesLo
         { PhasesLoadUnload::MMU_FinishingMoves, {} },
         { PhasesLoadUnload::MMU_ERRDisengagingIdler, {} },
         { PhasesLoadUnload::MMU_ERREngagingIdler, {} },
-        { PhasesLoadUnload::MMU_ERRWaitingForUser, { Response::Retry, Response::Slowly, Response::Continue, Response::Restart, Response::Unload, Response::Stop, Response::MMU_disable } },
+        { PhasesLoadUnload::MMU_ERRWaitingForUser, { Response::Retry, Response::Abort, Response::Continue, Response::Restart, Response::Unload, Response::Stop, Response::MMU_disable } },
         { PhasesLoadUnload::MMU_ERRInternal, {} },
         { PhasesLoadUnload::MMU_ERRHelpingFilament, {} },
         { PhasesLoadUnload::MMU_ERRTMCFailed, {} },

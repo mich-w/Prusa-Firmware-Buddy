@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <mmu2_mk4.h>
+#include <algorithm>
 #include <inttypes.h>
 #include "mmu2_supported_version.h"
 #include "stubs/stub_interfaces.h"
@@ -285,6 +286,52 @@ TEST_CASE("Marlin::MMU2::MMU2 preload", "[Marlin][MMU2]") {
     });
     MMU2::mmu2.load_filament(0);
     CHECK(mockLog.MatchesExpected());
+}
+
+namespace {
+bool user_aborts = false;
+}
+
+TEST_CASE("Marlin::MMU2::MMU2 preload aborted", "[Marlin][MMU2]") {
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+    SimulateCommStart(MMU2::mmu2);
+
+    // Nothing to abort outside an operation
+    MMU2::mmu2.abort_operation();
+    CHECK_FALSE(MMU2::mmu2.was_aborted());
+
+    user_aborts = false;
+    error_screen_input = [] {
+        if (user_aborts) {
+            user_aborts = false;
+            MMU2::mmu2.abort_operation();
+        }
+    };
+
+    // The slot is empty: FINDA never triggers
+    static constexpr char cmd[] = "L0";
+    IOSimStart({
+        MakeInitialQuery(1),
+
+        MakeCommandAccepted(cmd, "FullScreenMsgLoad"),
+        MakeQueryResponseProgress(cmd, ProgressCode::EngagingIdler),
+        MakeRegistersCommand(0, 0, 5, 5, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseProgress(cmd, ProgressCode::FeedingToFinda),
+        MakeRegistersCommand(0, 0, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseProgress(cmd, ProgressCode::ERRDisengagingIdler),
+        MakeRegistersCommand(0, 0, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseErrorWithMaintenance(cmd, ErrorCode::FINDA_DIDNT_SWITCH_ON, [] { user_aborts = true; }),
+        MakeRegistersCommand(0, 0, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+    });
+    CHECK_FALSE(MMU2::mmu2.load_filament(0));
+    CHECK(MMU2::mmu2.was_aborted());
+    // The MMU gets reset out of its error state
+    CHECK(std::ranges::find(mockLog.log, "power_off") != mockLog.log.end());
+    CHECK(MMU2::mmu2.MMULastErrorCode() == ErrorCode::OK);
+
+    error_screen_input = nullptr;
+    // The MMU replies the aborted load did not get to must not reach the tests that follow
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
 }
 
 TEST_CASE("Marlin::MMU2::MMU2 unload", "[Marlin][MMU2]") {

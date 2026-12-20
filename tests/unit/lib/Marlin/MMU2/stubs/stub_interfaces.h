@@ -106,6 +106,9 @@ struct MarlinLogSim {
 };
 extern MarlinLogSim marlinLogSim;
 
+/// Called by the stubbed CheckErrorScreenUserInput, like the user's input on the error screen
+extern void (*error_screen_input)();
+
 namespace MMU2 {
 extern FilamentState fs;
 }

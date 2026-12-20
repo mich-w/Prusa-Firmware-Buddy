@@ -25,4 +25,9 @@ Response ButtonOperationToResponse(ButtonOperations bo);
 /// Reverse conversion
 ButtonOperations ResponseToButtonOperations(Response rsp);
 
+/// Whether the operation stuck on the error can be given up with an extra Abort button (Response::Abort).
+/// Meant for the errors that offer just Retry, and for a failed load to the extruder, which offers just Continue.
+/// The button has to fit into an empty slot.
+bool is_abortable(const MMUErrDesc &desc);
+
 } // namespace MMU2

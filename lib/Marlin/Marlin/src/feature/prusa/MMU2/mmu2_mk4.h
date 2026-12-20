@@ -124,7 +124,7 @@ public:
 
     /// The main MMU command - select a different slot
     /// @param slot of the slot to be selected
-    /// @returns false if the operation cannot be performed (Stopped)
+    /// @returns false if the operation cannot be performed (Stopped) or was aborted
     bool tool_change(uint8_t slot);
 
     /// Tool change that unloads the filament all the way from the nozzle and
@@ -136,32 +136,34 @@ public:
     /// support and just has to do the change with minimal impact on the print.
     ///
     /// @param slot of the slot to be selected
-    /// @returns false if the operation cannot be performed (Stopped)
+    /// @returns false if the operation cannot be performed (Stopped) or was aborted
     bool tool_change_full(uint8_t slot);
 
     /// Handling of special Tx, Tc, T? commands
+    /// @returns false if the operation cannot be performed (Stopped) or was aborted
     bool tool_change(char code, uint8_t slot);
 
     /// Unload of filament in collaboration with the MMU.
     /// That includes rotating the printer's extruder in order to release filament.
-    /// @returns false if the operation cannot be performed (Stopped or cold extruder)
+    /// @returns false if the operation cannot be performed (Stopped or cold extruder) or was aborted
     bool unload();
 
     /// Load (insert) filament just into the MMU (not into printer's nozzle)
-    /// @returns false if the operation cannot be performed (Stopped)
+    /// @returns false if the operation cannot be performed (Stopped) or was aborted
     bool load_filament(uint8_t slot);
 
     /// Load (push) filament from the MMU into the printer's nozzle
-    /// @returns false if the operation cannot be performed (Stopped or cold extruder)
+    /// @returns false if the operation cannot be performed (Stopped or cold extruder) or was aborted
     bool load_filament_to_nozzle(uint8_t slot);
 
     /// Move MMU's selector aside and push the selected filament forward.
     /// Usable for improving filament's tip or pulling the remaining piece of filament out completely.
+    /// @returns false if the operation cannot be performed (Stopped) or was aborted
     bool eject_filament(uint8_t slot, bool enableFullScreenMsg = true);
 
     /// Issue a Cut command into the MMU
     /// Requires unloaded filament from the printer (obviously)
-    /// @returns false if the operation cannot be performed (Stopped)
+    /// @returns false if the operation cannot be performed (Stopped) or was aborted
     bool cut_filament(uint8_t slot, bool enableFullScreenMsg = true);
 
     /// Issue a planned request for statistics data from MMU
@@ -172,8 +174,18 @@ public:
     /// all the way down to the nozzle. The sole purpose of this operation
     /// is to check, that the filament will be ready for printing.
     /// @param slot index of slot to be tested
-    /// @returns true
+    /// @returns false if the operation was aborted
     bool loading_test(uint8_t slot);
+
+    /// Gives up the operation that waits for the user on an error screen, instead of retrying it.
+    /// An error of the MMU is left by resetting the MMU, an error raised by the printer is cleared.
+    /// The operation returns false right away, and so do the operations that called it.
+    /// Does nothing when no operation runs.
+    /// Not meant for prints: the print would go on with the operation left halfway.
+    void abort_operation();
+
+    /// @returns whether the last operation ended by abort_operation(), until the next operation starts
+    bool was_aborted() const { return last_operation_aborted; }
 
     /// @returns the active filament slot index (0-4) or 0xff in case of no active tool
     uint8_t get_current_tool() const;
@@ -203,6 +215,9 @@ public:
 
     /// @returns Last error source
     inline ErrorSource MMULastErrorSource() const { return lastErrorSource; }
+
+    /// @returns Last error code, ErrorCode::OK once the error has been dealt with
+    inline ErrorCode MMULastErrorCode() const { return lastErrorCode; }
 
     /// @returns the version of the connected MMU FW.
     /// In the future we'll return the trully detected FW version
@@ -456,6 +471,23 @@ private:
 
     /// Writes into an MMU register without the stealth mode limits
     bool write_register_raw(uint8_t address, uint16_t data);
+
+    /// Held by each public operation; when the outermost one returns, a pending abort is over
+    class OperationScope {
+    public:
+        explicit OperationScope(MMU2 &mmu);
+        ~OperationScope();
+
+    private:
+        MMU2 &mmu;
+    };
+
+    uint8_t operation_depth = 0;
+
+    /// Set by abort_operation() until the outermost operation returns: everything waiting for the MMU gives up
+    bool operation_aborted = false;
+
+    bool last_operation_aborted = false;
 
     struct StealthLimitedRegister {
         Register address;

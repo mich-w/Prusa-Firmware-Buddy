@@ -254,6 +254,18 @@ ButtonOperations ResponseToButtonOperations(Response rsp) {
     return ResponseToButtonOperationsCX(rsp);
 }
 
+bool is_abortable(const MMUErrDesc &desc) {
+    if (desc.buttons.back() != ButtonOperations::NoOperation) {
+        return false;
+    }
+    if (desc.err_code == ErrCode::ERR_MECHANICAL_LOAD_TO_EXTRUDER_FAILED) {
+        return true;
+    }
+    return std::ranges::all_of(desc.buttons, [](ButtonOperations b) {
+        return b == ButtonOperations::NoOperation || b == ButtonOperations::Retry;
+    });
+}
+
 Buttons ButtonPressed(ErrorCode ec) {
     if (buttonSelectedOperation == ButtonOperations::NoOperation) {
         return Buttons::NoButton; // no button

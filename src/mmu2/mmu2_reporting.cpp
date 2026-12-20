@@ -39,7 +39,12 @@ void CheckErrorScreenUserInput() {
     }
 
     const Response rsp = marlin_server::get_response_from_phase(PhasesLoadUnload::MMU_ERRWaitingForUser);
-    if (rsp != Response::_none) {
+    if (rsp == Response::Abort) {
+        // Prusa Connect can send any response of the phase, the error screen only offers the button outside prints
+        if (!marlin_server::is_printing() && is_abortable(ConvertMMUErrorCode(mmu2.MMULastErrorCode()))) {
+            mmu2.abort_operation();
+        }
+    } else if (rsp != Response::_none) {
         SetButtonResponse(ResponseToButtonOperations(rsp));
     }
 }

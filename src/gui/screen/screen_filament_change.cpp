@@ -6,6 +6,7 @@
 #include "fsm_loadunload_type.hpp"
 #include "guiconfig/wizard_config.hpp"
 #include "img_resources.hpp"
+#include "marlin_client.hpp"
 #include "mmu2/mmu2_error_converter.h"
 #include "qr.hpp"
 #include "sound.hpp"
@@ -381,6 +382,10 @@ private:
             MMU2::ButtonOperationToResponse(ptr_desc->buttons[1]),
             MMU2::ButtonOperationToResponse(ptr_desc->buttons[2])
         };
+        // During a print, the print would go on with the operation left halfway
+        if (!marlin_client::is_printing() && MMU2::is_abortable(*ptr_desc)) {
+            responses[ptr_desc->buttons.size() - 1] = Response::Abort;
+        }
 
         radio_button.set_fixed_width_buttons_count(3);
         radio_button.set_fsm_and_phase(Phase::MMU_ERRWaitingForUser, responses);

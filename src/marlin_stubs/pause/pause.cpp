@@ -944,7 +944,7 @@ void Pause::mmu_load_start_process([[maybe_unused]] Response response) {
             // TODO tell user that he has already loaded filament if he really wants to continue
             // TODO check fsensor .. how should I behave if filament is not detected ???
             // some error?
-            set(LoadState::load_finalize);
+            set(MMU2::mmu2.was_aborted() ? LoadState::_finished : LoadState::load_finalize);
             return;
         }
         mark_filament_as_loaded();
@@ -965,8 +965,15 @@ void Pause::mmu_load_ask_process(Response response) {
 }
 
 void Pause::mmu_load_process([[maybe_unused]] Response response) {
-    MMU2::mmu2.load_filament(settings.virtual_tool().to_raw());
-    MMU2::mmu2.load_filament_to_nozzle(settings.virtual_tool().to_raw());
+    const uint8_t slot = settings.virtual_tool().to_raw();
+    MMU2::mmu2.load_filament(slot);
+    if (!MMU2::mmu2.was_aborted()) {
+        MMU2::mmu2.load_filament_to_nozzle(slot);
+    }
+    if (MMU2::mmu2.was_aborted()) {
+        set(LoadState::_finished);
+        return;
+    }
 
     set(LoadState::color_correct_ask);
 }
@@ -988,7 +995,13 @@ void Pause::mmu_unload_start_process([[maybe_unused]] Response response) {
         settings.virtual_tool_ = *virtual_tool;
 
         MMU2::mmu2.unload();
-        MMU2::mmu2.eject_filament(virtual_tool->to_raw());
+        if (!MMU2::mmu2.was_aborted()) {
+            MMU2::mmu2.eject_filament(virtual_tool->to_raw());
+        }
+        if (MMU2::mmu2.was_aborted()) {
+            set(LoadState::_finished);
+            return;
+        }
         set(LoadState::unload_finish_or_change);
     }
 
@@ -1000,6 +1013,10 @@ void Pause::eject_process([[maybe_unused]] Response response) {
 #if HAS_MMU2()
     if (FSensors_instance().HasMMU()) {
         MMU2::mmu2.unload();
+        if (MMU2::mmu2.was_aborted()) {
+            set(LoadState::_finished);
+            return;
+        }
         if (load_type == LoadType::filament_change) {
             set(LoadState::mmu_load);
         } else {
