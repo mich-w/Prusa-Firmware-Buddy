@@ -212,6 +212,10 @@ struct CurrentStore
 #if HAS_EXPANSION_JOINTS_GEN_2()
     /// expansions joints affect bed-frame heat absorption
     StoreItem<bool, false, ItemFlag::hw_config, journal::hash("Expansion Joints Gen 2 installed")> ejg2_installed;
+
+    /// Whether the mesh bed leveling waits for the bed frame to absorb the heat of the bed.
+    /// Applies only without the Expansion Joints Gen 2.
+    StoreItem<bool, true, ItemFlag::features, journal::hash("Heat Absorption Enabled")> heat_absorption_enabled;
 #endif
 
     /// Global filament sensor enable

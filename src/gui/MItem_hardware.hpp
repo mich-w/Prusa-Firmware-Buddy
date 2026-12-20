@@ -149,6 +149,19 @@ protected:
     /// Keep in sync when an edition selection changes the flag.
     void Loop() override;
 };
+
+/// Whether the mesh bed leveling waits for the bed frame to absorb the heat of the bed.
+/// Disabled while the Expansion Joints Gen 2 are installed: they shorten the wait and need it only above 85 °C.
+class MI_HEAT_ABSORPTION : public WI_ICON_SWITCH_OFF_ON_t {
+    static constexpr const char *const label = N_("Heat Absorption");
+
+public:
+    MI_HEAT_ABSORPTION();
+
+protected:
+    virtual void OnChange(size_t old_index) override;
+    void Loop() override;
+};
 #endif
 
 #if HAS_NOZZLE_CLEANER_LITE()

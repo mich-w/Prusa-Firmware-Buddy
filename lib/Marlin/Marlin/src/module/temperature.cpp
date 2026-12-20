@@ -1437,6 +1437,9 @@ void Temperature::isr() {
 #if HAS_EXPANSION_JOINTS_GEN_2()
         if (config_store().ejg2_installed.get()) {
           soak_min_target = ejg2_frame_soak_min_target;
+        } else if (!config_store().heat_absorption_enabled.get()) {
+          log_info(MarlinServer, "Absorbing heat: disabled, continuing");
+          return;
         }
 #endif
         if (temp_bed.target <= soak_min_target) {

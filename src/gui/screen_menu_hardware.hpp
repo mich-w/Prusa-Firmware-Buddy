@@ -57,6 +57,7 @@ using ScreenMenuHardwareBase = BasicScreenMenu<
 #endif
 #if HAS_EXPANSION_JOINTS_GEN_2()
     MI_EXPANSION_JOINTS_GEN_2,
+    MI_HEAT_ABSORPTION,
 #endif
 
 // ================================

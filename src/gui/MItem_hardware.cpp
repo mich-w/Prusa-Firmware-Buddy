@@ -263,6 +263,19 @@ void MI_EXPANSION_JOINTS_GEN_2::Loop() {
         set_value(installed);
     }
 }
+
+MI_HEAT_ABSORPTION::MI_HEAT_ABSORPTION()
+    : WI_ICON_SWITCH_OFF_ON_t(config_store().heat_absorption_enabled.get(), _(label), nullptr, is_enabled_t::yes, is_hidden_t::no) {
+    Loop();
+}
+
+void MI_HEAT_ABSORPTION::OnChange([[maybe_unused]] size_t old_index) {
+    config_store().heat_absorption_enabled.set(value());
+}
+
+void MI_HEAT_ABSORPTION::Loop() {
+    set_enabled(!config_store().ejg2_installed.get());
+}
 #endif
 
 #if HAS_NOZZLE_CLEANER_LITE()
