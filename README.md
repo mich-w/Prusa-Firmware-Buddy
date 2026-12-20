@@ -1,3 +1,47 @@
+# CORE One community build (branch `coreone-custom`)
+
+This is an **unofficial, community-modified** build of the Prusa Buddy firmware for the **Prusa CORE One**. It is not made or supported by Prusa Research. It is based on the official **9.2.0** release with the changes below. It is used on a CORE One+ with an MMU3 (MMU firmware 3.0.4). Status: early, not yet widely tested. Use it at your own risk.
+
+On the printer it shows as **9.2.0.M1** (splash, home and version info screens). Prusa Connect, PrusaLink, slicers and `M115` still see plain `9.2.0`, so version checks behave as with stock firmware.
+
+## Changes
+
+### Stuck filament: extruder jolts, statistics and auto slowdown
+The stuck filament detection (E-motor stall detection by the load cell) now also counts the smaller **jolts** of a skipping extruder that stay below a stall, e.g. from a tangled or held spool or a partial clog.
+
+- **Settings → Printer Functions → Stuck Filament**: the detection switch, the **Stuck Filament Threshold** (default **500**, stock firmware uses 700, which was too high to catch the extruder skipping), and the optional auto slowdown.
+- **Jolt Auto Slowdown** (off by default): each jolt lowers the print speed by **Slowdown Step** (default 10 %), at most every 5 s, down to **Slowdown Limit** (default 50 %). Until the limit is reached, a stall slows the print down instead of pausing it.
+- **During a print with a jolt**: a warning icon in the header, a jolt count on the printing screen, and the status lights (and the bed RGB strip) turn orange. **Tune → Clear Warnings** clears them until the next jolt.
+- **Statistics → Extruder Jolts**: jolts, stalls, slowdowns and peak responses of the last print, and lifetime totals.
+- **G-code**: `M591 T<thousands>` sets the threshold, `M591 T<n> P` stores it, `M591 R` restores the stored value.
+
+### MMU: default speeds in stealth mode
+In the printer's **Stealth Mode**, the MMU feed rates and accelerations are capped at the MMU firmware defaults, so the MMU stays quiet too. Print profiles raise them with `M708` in the start G-code (e.g. 140 mm/s pulley load and unload). Those values are remembered and sent again when stealth mode is turned off, also during a print. The MMU's own stealth motor mode is not used: it disables the StallGuard that homes the selector and the idler.
+
+### MMU: Abort on error screens
+Most MMU error screens offer only **Retry**, so e.g. preloading an empty slot could only be left by inserting filament. Outside a print, these screens and *Load to extruder failed* now also offer **Abort**. It resets the MMU out of its error state (like *Reset MMU*) and ends the load, unload or filament change. During a print the screens are unchanged, because the print would go on with the operation left halfway.
+
+### Custom version tag
+`FW_CUSTOM_TAG` (CMake option, default `M1`) adds `.M1` to the version shown on the printer's screens only. Build with `-DFW_CUSTOM_TAG=` to remove it.
+
+## Flashing
+The firmware is not signed by Prusa. The printer accepts it only after the **appendix** on the xBuddy board has been broken off; see Prusa's knowledge base on flashing custom firmware before doing this.
+
+1. Copy the `.bbf` file to a USB drive and plug it into the printer.
+2. Select the file in the printer's file list and confirm the update.
+3. Settings and calibration are kept. Check **Settings → Printer Functions → Stuck Filament** to see the new options.
+
+To go back, flash the official 9.2.0 (or newer) `.bbf` from [Prusa Drivers](https://www.prusa3d.com/drivers/) the same way.
+
+## Building
+Follow [Getting Started](#getting-started) below, for example:
+
+    python utils/build.py --preset coreone --build-type release --bootloader yes
+
+The firmware is then in `build/products`.
+
+---
+
 # Buddy
 This repository includes source code and firmware releases for the Original Prusa 3D printers based on the 32-bit ARM microcontrollers.
 
