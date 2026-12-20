@@ -19,7 +19,7 @@ MI_INFO_FW::MI_INFO_FW()
     : WI_INFO_t {
         _("Firmware Version"),
     } {
-    ChangeInformation(version::project_version_full);
+    ChangeInformation(version::project_version_full_display);
 }
 
 #if BOOTLOADER()

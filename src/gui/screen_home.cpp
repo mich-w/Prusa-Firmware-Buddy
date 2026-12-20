@@ -242,8 +242,7 @@ screen_home_data_t::screen_home_data_t()
         sb.append_string(PrinterModelInfo::current().display_str());
         sb.append_string(" ");
 #endif
-        sb.append_string(version::project_version);
-        sb.append_string(version::project_version_suffix_short);
+        sb.append_string(version::project_version_short_display);
 #if DEVELOPER_MODE()
         // #error dead code found by automatic analyses (see BFW-5461)
         sb.append_string(" DEV");

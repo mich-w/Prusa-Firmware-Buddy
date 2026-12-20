@@ -28,6 +28,10 @@ const char project_version_suffix[] = STR(FW_VERSION_SUFFIX);
 
 const char project_version_suffix_short[] = STR(FW_VERSION_SUFFIX_SHORT);
 
+const char project_version_full_display[] = STR(FW_VERSION) STR(FW_VERSION_TAG) STR(FW_VERSION_SUFFIX);
+
+const char project_version_short_display[] = STR(FW_VERSION) STR(FW_VERSION_TAG) STR(FW_VERSION_SUFFIX_SHORT);
+
 const int project_build_number = FW_BUILD_NUMBER;
 
 const BuildIdentification project_build_identification {

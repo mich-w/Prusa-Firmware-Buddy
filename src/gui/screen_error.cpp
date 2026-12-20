@@ -72,7 +72,7 @@ ScreenError::ScreenError()
     txt_debug_info.SetAlignment(GuiDefaults::EnableDialogBigLayout ? Align_t::Right() : Align_t::Left());
     txt_bsod_msg.set_check_overflow(false);
     txt_fw_version.set_check_overflow(false); // versions with git tag will probably fail the asserts
-    txt_fw_version.SetText(string_view_utf8::MakeCPUFLASH(version::project_version_full));
+    txt_fw_version.SetText(string_view_utf8::MakeCPUFLASH(version::project_version_full_display));
     txt_printer_model.SetText(string_view_utf8::MakeCPUFLASH(PrinterModelInfo::current().display_str()));
 
 #if HAS_LEDS()

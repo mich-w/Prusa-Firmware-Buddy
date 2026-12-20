@@ -1,5 +1,11 @@
 add_library(version OBJECT version.cpp)
 
+if(FW_CUSTOM_TAG)
+  set(fw_version_tag ".${FW_CUSTOM_TAG}")
+else()
+  set(fw_version_tag "")
+endif()
+
 target_compile_definitions(
   version
   PRIVATE FW_BUILD_NUMBER=${BUILD_NUMBER}
@@ -10,6 +16,7 @@ target_compile_definitions(
           FW_VERSION_PATCH=${PROJECT_VERSION_PATCH}
           FW_VERSION_SUFFIX=${PROJECT_VERSION_SUFFIX}
           FW_VERSION_SUFFIX_SHORT=${PROJECT_VERSION_SUFFIX_SHORT}
+          FW_VERSION_TAG=${fw_version_tag}
           FW_COMMIT_HASH=${FW_COMMIT_HASH}
           FW_COMMIT_DIRTY=$<BOOL:${FW_COMMIT_DIRTY}>
           PRINTER_CODE=${PRINTER_CODE}

@@ -7,6 +7,7 @@
 # PROJECT_VERSION_FULL (4.0.3-BETA+1035.PR111.B4)
 # PROJECT_VERSION_SUFFIX (-BETA+1035.PR111.B4)
 # PROJECT_VERSION_SUFFIX_SHORT (-BETA+1035)
+# FW_CUSTOM_TAG (M1)
 #
 # The `PROJECT_VERSION` variable is set as soon as the file is included.
 # To set the rest, the function `resolve_version_variables` has to be called.
@@ -23,6 +24,14 @@ set(PROJECT_VERSION ${CMAKE_MATCH_0})
 set(PROJECT_VERSION_MAJOR ${CMAKE_MATCH_1})
 set(PROJECT_VERSION_MINOR ${CMAKE_MATCH_2})
 set(PROJECT_VERSION_PATCH ${CMAKE_MATCH_3})
+
+# FW_CUSTOM_TAG
+set(FW_CUSTOM_TAG
+    "M1"
+    CACHE
+      STRING
+      "Tag of this custom build, shown after the version on the printer's screens only (9.2.0.M1); empty for none"
+    )
 
 function(resolve_version_variables)
   # BUILD_NUMBER

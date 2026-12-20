@@ -22,6 +22,13 @@ extern const char project_version_suffix[];
 /// Project's short version suffix (-BETA+1035)
 extern const char project_version_suffix_short[];
 
+/// Full version for the printer's screens, with the tag of a custom build (4.0.3.M1-BETA+1035.PR111.B4).
+/// Whatever identifies the firmware to other software keeps project_version_full.
+extern const char project_version_full_display[];
+
+/// Version with the short suffix for the printer's screens, with the tag of a custom build (4.0.3.M1-BETA+1035)
+extern const char project_version_short_display[];
+
 /// Project's build number (number of commits in a branch)
 extern const int project_build_number;
 
