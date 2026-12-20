@@ -427,35 +427,116 @@ MMU2::OperationScope::OperationScope(MMU2 &mmu)
     : mmu(mmu) {
     if (mmu.operation_depth++ == 0) {
         mmu.last_operation_aborted = false;
+        // The retraction after an abort needs the temperature of the aborted operation
+        if (!mmu.settling_after_abort) {
+            mmu.operation_hotend_target = thermal_degTargetHotend();
+        }
     }
 }
 
 MMU2::OperationScope::~OperationScope() {
-    if (--mmu.operation_depth == 0) {
-        mmu.last_operation_aborted = mmu.operation_aborted;
-        mmu.operation_aborted = false;
+    if (--mmu.operation_depth != 0) {
+        return;
+    }
+    const bool aborted = mmu.operation_aborted;
+    mmu.operation_aborted = false;
+    if (aborted && !mmu.settling_after_abort) {
+        mmu.settle_after_abort();
+    }
+    mmu.last_operation_aborted = aborted;
+}
+
+void MMU2::settle_after_abort() {
+    // An abort of the retraction must not start another one
+    settling_after_abort = true;
+    {
+        OperationScope operation(*this);
+        settle_after_abort_inner();
+    }
+    settling_after_abort = false;
+}
+
+void MMU2::settle_after_abort_inner() {
+    // The screen still shows the aborted error meanwhile: another Abort would reset the MMU again
+    waiting_for_reset_mmu = true;
+    wait_for_reset_mmu();
+    waiting_for_reset_mmu = false;
+
+    if (State() == xState::Active && FindaDetectsFilament()) {
+        LogEchoEvent_P(PSTR("Retracting the aborted filament"));
+        retract_aborted_filament();
+    }
+    if (WhereIsFilament() == FilamentState::NOT_PRESENT) {
+        marlin_finalize_unload();
+    }
+    mmu_print_saved = SavedState::None;
+}
+
+void MMU2::wait_for_reset_mmu() {
+    // The MMU restarts after the reset
+    LongTimer timer;
+    timer.start();
+    while (State() != xState::Active && State() != xState::Stopped && !timer.expired(30'000)) {
+        safe_delay_keep_alive(0);
+    }
+    if (State() == xState::Active) {
+        // Let a few queries refresh the FINDA state
+        timer.start();
+        while (State() == xState::Active && !timer.expired(1'000)) {
+            safe_delay_keep_alive(0);
+        }
     }
 }
 
+void MMU2::retract_aborted_filament() {
+    CommandInProgressGuard cipg(CommandInProgress::UnloadFilament, commandInProgressManager);
+    if (WhereIsFilament() == FilamentState::NOT_PRESENT) {
+        UnloadInner(PreUnloadPolicy::Nothing);
+        return;
+    }
+    if (marlin_is_retracted()) {
+        mapi::ColdExtrudeGuard cold_extrude_guard;
+        UnloadInner(PreUnloadPolicy::RelieveFilament);
+        return;
+    }
+
+    // The tip may be in the melt zone: reheat if the heater was turned off while the error screen waited
+    ResumeHotendTemp();
+    if (operation_hotend_target >= EXTRUDE_MINTEMP && thermal_degTargetHotend() < operation_hotend_target) {
+        // Turned off other than by the MMU's own cooldown, e.g. by the safety timer or the user
+        thermal_setTargetHotend(operation_hotend_target);
+        waitForHotendTargetTemp(100, [] {});
+    }
+    // A nozzle that is still cold means an operation that never heated: it feeds the filament to the extruder gears only
+    mapi::ColdExtrudeGuard cold_extrude_guard;
+    UnloadInner(PreUnloadPolicy::ExtraRelieveHotFilament);
+}
+
 void MMU2::abort_operation() {
-    if (operation_depth == 0 || operation_aborted) {
+    if (operation_aborted || waiting_for_reset_mmu) {
+        return;
+    }
+    const bool in_operation = operation_depth > 0;
+    if (!in_operation && lastErrorSource != ErrorSourceMMU) {
         return;
     }
     LogEchoEvent_P(PSTR("Operation aborted"));
-    operation_aborted = true;
+    operation_aborted = in_operation;
     logic.ResetRetryAttempts();
 
     // The MMU leaves its error state only by a retry or a reset
     if (lastErrorSource == ErrorSourceMMU) {
         Reset(CutThePower);
+        logic.forget_command();
     }
     ClearPrinterError();
 
-    // Nothing is going to resume: the head stays parked and the nozzle as it is
+    // Nothing is going to resume: the head stays parked and the nozzle as it is.
+    // The retraction of the filament still restores a heater turned off while waiting.
     if (mmu_print_saved & SavedState::ParkExtruder) {
         marlin_clear_print_state_in_ram();
     }
-    mmu_print_saved = SavedState::None;
+    mmu_print_saved &= ~SavedState::ParkExtruder;
 }
 
 void MMU2::CheckFINDARunout() {

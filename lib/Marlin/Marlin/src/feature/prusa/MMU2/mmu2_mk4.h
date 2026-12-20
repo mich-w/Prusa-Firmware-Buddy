@@ -180,7 +180,10 @@ public:
     /// Gives up the operation that waits for the user on an error screen, instead of retrying it.
     /// An error of the MMU is left by resetting the MMU, an error raised by the printer is cleared.
     /// The operation returns false right away, and so do the operations that called it.
-    /// Does nothing when no operation runs.
+    /// Before the outermost one returns, the filament the MMU's FINDA still detects is retracted to the MMU,
+    /// so that the MMU is left in a stable state.
+    /// When no operation runs, only resets the MMU out of an error it reported by itself, closing the error screen.
+    /// Does nothing while waiting for the MMU reset by the previous abort.
     /// Not meant for prints: the print would go on with the operation left halfway.
     void abort_operation();
 
@@ -482,7 +485,22 @@ private:
         MMU2 &mmu;
     };
 
+    /// Retracts the filament an aborted operation left in the bowden or the extruder back to the MMU
+    void settle_after_abort();
+    void settle_after_abort_inner();
+    /// Waits for the MMU to come back after the reset of the abort and to report its FINDA state
+    void wait_for_reset_mmu();
+    void retract_aborted_filament();
+
     uint8_t operation_depth = 0;
+
+    bool settling_after_abort = false;
+
+    /// abort_operation() does nothing meanwhile
+    bool waiting_for_reset_mmu = false;
+
+    /// Hotend target temperature when the outermost operation started, kept for the retraction after its abort
+    int16_t operation_hotend_target = 0;
 
     /// Set by abort_operation() until the outermost operation returns: everything waiting for the MMU gives up
     bool operation_aborted = false;

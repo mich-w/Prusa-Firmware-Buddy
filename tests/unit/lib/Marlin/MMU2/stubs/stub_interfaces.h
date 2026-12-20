@@ -111,7 +111,10 @@ extern void (*error_screen_input)();
 
 namespace MMU2 {
 extern FilamentState fs;
-}
+
+/// Whether the printer was told that no filament is left in the nozzle
+extern bool unload_finalized;
+} // namespace MMU2
 
 // stubbed external C-interfaces to play with
 extern "C" {

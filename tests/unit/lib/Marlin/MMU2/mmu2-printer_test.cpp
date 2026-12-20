@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <mmu2_mk4.h>
+#include "mmu2_config_unittest.h"
+#include <mmu2_config.h>
 #include <algorithm>
 #include <inttypes.h>
 #include "mmu2_supported_version.h"
@@ -209,6 +211,41 @@ uint8_t selectorSlot = 5, idlerSlot = 5;
     { "Q0", {}, {}, "X0 F0", 1 }, \
         MakeRegistersQuery(0, 5, 5, 0, 0, 360, timeout)
 
+/// The MMU does not answer, while \p ms pass
+constexpr_workaround IOSimRec MakeNoResponse(uint32_t ms) {
+    return { .incMs = ms };
+}
+
+/// The MMU answers the printer's handshake after a restart, as SimulateCommStart does
+#define MakeRestartHandshake()                   \
+    IOSimRec { "S0", {}, {}, "S0 A3", 1 },       \
+        IOSimRec { "S1", {}, {}, "S1 A0", 1 },   \
+        IOSimRec { "S2", {}, {}, "S2 A4", 1 },   \
+        IOSimRec { "S3", {}, {}, "S3 A912", 1 }, \
+        IOSimRec { "Wb", {}, {}, "Wb A", 1 },    \
+        IOSimRec { "W14", {}, {}, "W14 A", 1 },  \
+        IOSimRec { "f0", {}, {}, "f0 A", 1 }
+
+/// The MMU restarts and reports \p finda, for a second
+#define MakeRestartReportingFinda(finda)            \
+    MakeRestartHandshake(),                         \
+        IOSimRec { "Q0", {}, {}, "X0 F0", 1 },      \
+        MakeQueryResponseReadRegister(0x08, finda), \
+        MakeQueryResponseReadRegister(0x1b, 0),     \
+        MakeQueryResponseReadRegister(0x1c, 5),     \
+        MakeQueryResponseReadRegister(0x04, 0),     \
+        MakeQueryResponseReadRegister(0x1a, 0),     \
+        MakeQueryResponseReadRegister(0x22, 360, 1, [] { IncMillis(1'000); })
+
+/// The MMU unloads the filament, the printer having relieved it from the extruder
+#define MakeUnload(cmd)                                                                                                      \
+    MakeCommandAccepted(cmd),                                                                                                \
+        MakeQueryResponseProgress(cmd, ProgressCode::UnloadingToFinda, [] { MMU2::fs = MMU2::FilamentState::NOT_PRESENT; }), \
+        MakeRegistersCommand(0, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),                                           \
+        MakeQueryResponseProgress(cmd, ProgressCode::RetractingFromFinda),                                                   \
+        MakeRegistersCommand(0, 0, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),                                           \
+        MakeQueryResponseFinished(cmd)
+
 void SimulateQuery(MMU2::MMU2 &mmu) {
     IOSimStart({ MakeInitialQuery(1) });
 
@@ -296,9 +333,10 @@ TEST_CASE("Marlin::MMU2::MMU2 preload aborted", "[Marlin][MMU2]") {
     InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
     SimulateCommStart(MMU2::mmu2);
 
-    // Nothing to abort outside an operation
+    // Nothing to abort: no operation runs and the MMU reports no error
     MMU2::mmu2.abort_operation();
     CHECK_FALSE(MMU2::mmu2.was_aborted());
+    CHECK(std::ranges::find(mockLog.log, "power_off") == mockLog.log.end());
 
     user_aborts = false;
     error_screen_input = [] {
@@ -321,16 +359,244 @@ TEST_CASE("Marlin::MMU2::MMU2 preload aborted", "[Marlin][MMU2]") {
         MakeQueryResponseProgress(cmd, ProgressCode::ERRDisengagingIdler),
         MakeRegistersCommand(0, 0, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
         MakeQueryResponseErrorWithMaintenance(cmd, ErrorCode::FINDA_DIDNT_SWITCH_ON, [] { user_aborts = true; }),
-        MakeRegistersCommand(0, 0, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        // The printer then waits for the reset MMU, which never answers
+        MakeNoResponse(40'000),
     });
     CHECK_FALSE(MMU2::mmu2.load_filament(0));
     CHECK(MMU2::mmu2.was_aborted());
-    // The MMU gets reset out of its error state
+    // The MMU gets reset out of its error state, the printer then gives up waiting for it
     CHECK(std::ranges::find(mockLog.log, "power_off") != mockLog.log.end());
-    CHECK(MMU2::mmu2.MMULastErrorCode() == ErrorCode::OK);
+    CHECK(MMU2::mmu2.MMULastErrorCode() == ErrorCode::MMU_NOT_RESPONDING);
 
     error_screen_input = nullptr;
     // The MMU replies the aborted load did not get to must not reach the tests that follow
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+}
+
+void AbortOnUserRequest() {
+    user_aborts = false;
+    error_screen_input = [] {
+        if (user_aborts) {
+            user_aborts = false;
+            MMU2::mmu2.abort_operation();
+        }
+    };
+}
+
+TEST_CASE("Marlin::MMU2::MMU2 preload aborted, FINDA released after the reset", "[Marlin][MMU2]") {
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+    SimulateCommStart(MMU2::mmu2);
+    AbortOnUserRequest();
+
+    // The pulley stalls past FINDA
+    static constexpr char cmd[] = "L0";
+    IOSimStart({
+        MakeInitialQuery(1),
+
+        MakeCommandAccepted(cmd, "FullScreenMsgLoad"),
+        MakeQueryResponseProgress(cmd, ProgressCode::FeedingToFinda),
+        MakeRegistersCommand(0, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseError(cmd, ErrorCode::STALLED_PULLEY, [] { user_aborts = true; }),
+
+        MakeRestartReportingFinda(0),
+        MakeNoResponse(40'000),
+    });
+    CHECK_FALSE(MMU2::mmu2.load_filament(0));
+    CHECK(MMU2::mmu2.was_aborted());
+    error_screen_input = nullptr;
+
+    INFO(mockLog.InfoText());
+    // Nothing to retract: the FINDA state from before the reset does not count
+    CHECK(std::ranges::find(mockLog.log, FormatBeginReport('U')) == mockLog.log.end());
+
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+}
+
+TEST_CASE("Marlin::MMU2::MMU2 unload aborted after the heater cooldown", "[Marlin][MMU2]") {
+    InitEnvironment(MMU2::FilamentState::AT_FSENSOR);
+    SimulateCommStart(MMU2::mmu2);
+    SetHotendTargetTemp(215);
+    SetHotendCurrentTemp(215);
+    AbortOnUserRequest();
+
+    static constexpr char cmd[] = "U0";
+    IOSimStart({
+        MakeInitialQuery(1),
+
+        MakeCommandAccepted(cmd),
+        MakeQueryResponseProgress(cmd, ProgressCode::UnloadingToFinda),
+        MakeRegistersCommand(1, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseError(cmd, ErrorCode::FSENSOR_DIDNT_SWITCH_OFF),
+        MakeRegistersCommand(1, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        // The error screen waits until the heater gets turned off
+        MakeQueryResponseError(cmd, ErrorCode::FSENSOR_DIDNT_SWITCH_OFF, [] { IncMillis(DEFAULT_SAFETYTIMER_TIME_MINS * 60 * 1000 + 1); }),
+        MakeRegistersCommand(1, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseError(cmd, ErrorCode::FSENSOR_DIDNT_SWITCH_OFF, [] { user_aborts = true; }),
+
+        MakeRestartReportingFinda(1),
+        MakeUnload(cmd),
+        MakeNoResponse(40'000),
+    });
+    CHECK_FALSE(MMU2::mmu2.unload());
+    CHECK(MMU2::mmu2.was_aborted());
+    error_screen_input = nullptr;
+
+    INFO(mockLog.InfoText());
+    const auto cooldown = std::ranges::find(mockLog.log, "thermal_setTargetHotend(0)");
+    REQUIRE(cooldown != mockLog.log.end());
+    // The tip may be in the melt zone: the heater is restored before the filament is pulled
+    const auto reheat = std::find(cooldown, mockLog.log.end(), "thermal_setTargetHotend(215)");
+    REQUIRE(reheat != mockLog.log.end());
+    CHECK(std::find(reheat, mockLog.log.end(), FormatReportProgressHook('U', ProgressCode::UnloadingToFinda)) != mockLog.log.end());
+    CHECK(std::ranges::find(mockLog.log, FormatEndReport('U')) != mockLog.log.end());
+    // The filament went back to the MMU: the nozzle must not stay marked as auto-retracted
+    CHECK(MMU2::unload_finalized);
+
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+}
+
+TEST_CASE("Marlin::MMU2::MMU2 unload aborted, filament left in the extruder", "[Marlin][MMU2]") {
+    InitEnvironment(MMU2::FilamentState::AT_FSENSOR);
+    SimulateCommStart(MMU2::mmu2);
+    SetHotendTargetTemp(215);
+    SetHotendCurrentTemp(215);
+    AbortOnUserRequest();
+
+    static constexpr char cmd[] = "U0";
+    IOSimStart({
+        MakeInitialQuery(1),
+
+        MakeCommandAccepted(cmd),
+        MakeQueryResponseProgress(cmd, ProgressCode::UnloadingToFinda),
+        MakeRegistersCommand(1, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseError(cmd, ErrorCode::FSENSOR_DIDNT_SWITCH_OFF, [] { user_aborts = true; }),
+
+        // The MMU does not come back after the reset
+        MakeNoResponse(40'000),
+    });
+    CHECK_FALSE(MMU2::mmu2.unload());
+    CHECK(MMU2::mmu2.was_aborted());
+    error_screen_input = nullptr;
+
+    CHECK_FALSE(MMU2::unload_finalized);
+
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+}
+
+TEST_CASE("Marlin::MMU2::MMU2 error of the idle MMU aborted", "[Marlin][MMU2]") {
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+    SimulateCommStart(MMU2::mmu2);
+    AbortOnUserRequest();
+
+    static constexpr char cmd[] = "X0";
+    IOSimStart({
+        MakeInitialQuery(MMU2::heartBeatPeriod_ms + 1),
+        // The MMU repeats the error until it is resolved
+        MakeQueryResponseError(cmd, ErrorCode::HOMING_SELECTOR_FAILED),
+        MakeRegistersQuery(0, 5, 5, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseError(cmd, ErrorCode::HOMING_SELECTOR_FAILED, [] { user_aborts = true; }),
+        MakeRestartReportingFinda(0),
+    });
+    for (int i = 0; i < 10'000 && ioSimI != ioSim.cend(); ++i) {
+        MMU2::mmu2.mmu_loop();
+    }
+    error_screen_input = nullptr;
+
+    INFO(mockLog.InfoText());
+    CHECK(std::ranges::find(mockLog.log, FormatReportErrorHook('x', ErrorCode::HOMING_SELECTOR_FAILED)) != mockLog.log.end());
+    // The reset closes the error screen, and the restarted MMU does not open it again
+    CHECK(std::ranges::count(mockLog.log, "power_off") == 1);
+    const auto reset = std::ranges::find(mockLog.log, "power_off");
+    CHECK(std::find(mockLog.log.begin(), reset, FormatEndReport('X')) != reset);
+    CHECK(std::find_if(reset, mockLog.log.end(), [](const std::string &s) { return s.starts_with("BeginReport("); }) == mockLog.log.end());
+    CHECK(MMU2::mmu2.State() == MMU2::xState::Active);
+    CHECK(MMU2::mmu2.MMULastErrorCode() == ErrorCode::OK);
+    // No operation was running: the next one must not start as aborted
+    CHECK_FALSE(MMU2::mmu2.was_aborted());
+
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+}
+
+TEST_CASE("Marlin::MMU2::MMU2 unload aborted after the heater was turned off", "[Marlin][MMU2]") {
+    InitEnvironment(MMU2::FilamentState::AT_FSENSOR);
+    SimulateCommStart(MMU2::mmu2);
+    SetHotendTargetTemp(215);
+    SetHotendCurrentTemp(215);
+    AbortOnUserRequest();
+
+    static constexpr char cmd[] = "U0";
+    IOSimStart({
+        MakeInitialQuery(1),
+
+        MakeCommandAccepted(cmd),
+        MakeQueryResponseProgress(cmd, ProgressCode::UnloadingToFinda),
+        MakeRegistersCommand(1, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        // Something other than the MMU turns the heater off while the error screen waits
+        MakeQueryResponseError(cmd, ErrorCode::FSENSOR_DIDNT_SWITCH_OFF, [] { SetHotendTargetTemp(0); }),
+        MakeRegistersCommand(1, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseError(cmd, ErrorCode::FSENSOR_DIDNT_SWITCH_OFF, [] { user_aborts = true; }),
+
+        MakeRestartReportingFinda(1),
+        MakeUnload(cmd),
+        MakeNoResponse(40'000),
+    });
+    CHECK_FALSE(MMU2::mmu2.unload());
+    CHECK(MMU2::mmu2.was_aborted());
+    error_screen_input = nullptr;
+
+    INFO(mockLog.InfoText());
+    const auto heated = std::ranges::find(mockLog.log, "SetHotendTargetTemp(215)");
+    const auto turned_off = std::find(heated, mockLog.log.end(), "SetHotendTargetTemp(0)");
+    REQUIRE(turned_off != mockLog.log.end());
+    // The tip may be in the melt zone: the heater is restored before the filament is pulled
+    const auto reheat = std::find(turned_off, mockLog.log.end(), "thermal_setTargetHotend(215)");
+    REQUIRE(reheat != mockLog.log.end());
+    CHECK(std::find(reheat, mockLog.log.end(), FormatReportProgressHook('U', ProgressCode::UnloadingToFinda)) != mockLog.log.end());
+
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+}
+
+TEST_CASE("Marlin::MMU2::MMU2 abort pressed again while the MMU restarts", "[Marlin][MMU2]") {
+    InitEnvironment(MMU2::FilamentState::AT_FSENSOR);
+    SimulateCommStart(MMU2::mmu2);
+    SetHotendTargetTemp(215);
+    SetHotendCurrentTemp(215);
+
+    // The error screen stays up until the retraction starts: the user presses Abort again while the MMU restarts
+    user_aborts = false;
+    static bool aborted_once;
+    aborted_once = false;
+    error_screen_input = [] {
+        if (user_aborts && (!aborted_once || MMU2::mmu2.State() != MMU2::xState::Active)) {
+            aborted_once = true;
+            MMU2::mmu2.abort_operation();
+        }
+    };
+
+    static constexpr char cmd[] = "U0";
+    IOSimStart({
+        MakeInitialQuery(1),
+
+        MakeCommandAccepted(cmd),
+        MakeQueryResponseProgress(cmd, ProgressCode::UnloadingToFinda),
+        MakeRegistersCommand(1, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseError(cmd, ErrorCode::FSENSOR_DIDNT_SWITCH_OFF, [] { user_aborts = true; }),
+
+        MakeRestartReportingFinda(1),
+        MakeUnload(cmd),
+        MakeNoResponse(40'000),
+    });
+    CHECK_FALSE(MMU2::mmu2.unload());
+    CHECK(MMU2::mmu2.was_aborted());
+    error_screen_input = nullptr;
+    user_aborts = false;
+
+    INFO(mockLog.InfoText());
+    CHECK(std::ranges::count(mockLog.log, "power_off") == 1);
+    // The retraction after the restart still runs
+    const auto reset = std::ranges::find(mockLog.log, "power_off");
+    CHECK(std::find(reset, mockLog.log.end(), FormatReportProgressHook('U', ProgressCode::UnloadingToFinda)) != mockLog.log.end());
+
     InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
 }
 

@@ -25,6 +25,8 @@ void SetHotendCurrentTemp(uint16_t t) {
 
 namespace MMU2 {
 
+bool unload_finalized = false;
+
 void extruder_move(float distance, float feed_rate) {
     //    mockLog_RecordFn();
 }
@@ -103,6 +105,7 @@ void marlin_stop_and_save_print_to_ram() {
 }
 
 void marlin_finalize_unload() {
+    unload_finalized = true;
 }
 
 int16_t thermal_degTargetHotend() {

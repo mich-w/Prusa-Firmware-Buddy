@@ -60,6 +60,7 @@ void InitEnvironment(MMU2::FilamentState fsensor) {
     SetHotendTargetTemp(0);
     SetHotendCurrentTemp(0);
     MMU2::fs = fsensor;
+    MMU2::unload_finalized = false;
 
     // reset the mmu instance
     new (&MMU2::mmu2) MMU2::MMU2();

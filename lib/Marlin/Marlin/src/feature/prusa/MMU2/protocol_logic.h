@@ -220,6 +220,10 @@ public:
     /// Reset the retryAttempts back to the default value
     void ResetRetryAttempts();
 
+    /// Forgets the command the printer gave up: when the MMU restarts meanwhile, it is not reported as interrupted,
+    /// which would keep the MMU registers from being read again
+    void forget_command() { rq = RequestMsg(RequestMsgCodes::unknown, 0); }
+
     void ResetCommunicationTimeoutAttempts();
 
     constexpr bool InAutoRetry() const { return inAutoRetry; }
