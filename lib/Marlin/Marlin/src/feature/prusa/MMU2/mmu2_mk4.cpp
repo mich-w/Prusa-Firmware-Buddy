@@ -838,6 +838,9 @@ bool MMU2::ToolChangeCommonOnce(uint8_t slot) {
             }
 
             UnloadInner(PreUnloadPolicy::ExtraRelieveHotFilament);
+            if (operation_aborted) {
+                return false;
+            }
             if (retries == 2 && cutter_enabled()) {
                 CutFilamentInner(slot); // try cutting filament tip at the last attempt
             }
