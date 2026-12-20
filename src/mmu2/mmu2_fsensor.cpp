@@ -7,6 +7,10 @@ FilamentState WhereIsFilament() {
     return FSensors_instance().WhereIsFilament();
 }
 
+void RefreshFSensorsEnabled() {
+    FSensors_instance().request_enable_state_update();
+}
+
 FSensorBlockRunout::FSensorBlockRunout() {
     FSensors_instance().IncEvLock();
 }

@@ -261,6 +261,7 @@ void MMU2::PowerCycle() {
     Stop();
     safe_delay_keep_alive(1000);
     Start();
+    RefreshFSensorsEnabled();
 }
 
 void MMU2::PowerOff() {

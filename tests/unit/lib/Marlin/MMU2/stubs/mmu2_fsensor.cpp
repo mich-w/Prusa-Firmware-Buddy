@@ -8,6 +8,8 @@ FilamentState WhereIsFilament() {
     return fs;
 }
 
+void RefreshFSensorsEnabled() {}
+
 FSensorBlockRunout::FSensorBlockRunout() {}
 FSensorBlockRunout::~FSensorBlockRunout() {}
 

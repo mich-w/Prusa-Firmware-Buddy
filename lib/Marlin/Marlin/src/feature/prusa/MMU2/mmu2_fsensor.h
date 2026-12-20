@@ -14,6 +14,10 @@ enum class FilamentState : uint_fast8_t {
 
 FilamentState WhereIsFilament();
 
+/// Has the printer re-evaluate which filament sensors are enabled.
+/// Needed after the MMU was stopped: its sensor reports Disabled meanwhile and stays so until then.
+void RefreshFSensorsEnabled();
+
 /// Can be used to block printer's filament sensor handling - to avoid errorneous injecting of M600
 /// while doing a toolchange with the MMU
 class FSensorBlockRunout {
