@@ -10,7 +10,7 @@ On the printer it shows as **9.2.0.M1** (splash, home and version info screens).
 The stuck filament detection (E-motor stall detection by the load cell) now also counts the smaller **jolts** of a skipping extruder that stay below a stall, e.g. from a tangled or held spool or a partial clog.
 
 - **Settings → Printer Functions → Stuck Filament**: the detection switch, the **Stuck Filament Threshold** (default **500**, stock firmware uses 700, which was too high to catch the extruder skipping), and the optional auto slowdown.
-- **Jolt Auto Slowdown** (off by default): each jolt lowers the print speed by **Slowdown Step** (default 10 %), at most every 5 s, down to **Slowdown Limit** (default 50 %). Until the limit is reached, a stall slows the print down instead of pausing it.
+- **Jolt Auto Slowdown** (off by default): each jolt lowers the print speed by **Slowdown Step** (default 10 %), at most every 5 s, down to **Slowdown Limit** (default 50 %). Until the limit is reached, a stall slows the print down instead of pausing it. A stall within 5 s of a slowdown is ignored, also of the one that reached the limit: the moves planned before still run at the higher speed. A stall at the limit after that pauses the print.
 - **During a print with a jolt**: a warning icon in the header, a jolt count on the printing screen, and the status lights (and the bed RGB strip) turn orange. **Tune → Clear Warnings** clears them until the next jolt.
 - **Statistics → Extruder Jolts**: jolts, stalls, slowdowns and peak responses of the last print, and lifetime totals.
 - **G-code**: `M591 T<thousands>` sets the threshold, `M591 T<n> P` stores it, `M591 R` restores the stored value.
