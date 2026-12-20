@@ -187,6 +187,13 @@ public:
     /// Not meant for prints: the print would go on with the operation left halfway.
     void abort_operation();
 
+    /// @returns whether the MMU retries the operation after an error, without asking the user
+    bool is_auto_retrying() const { return logic.InAutoRetry() && logic.RetryAttempts() < MAX_RETRIES; }
+
+    /// Skips the automatic retries that are left: when the retry in progress fails, the error screen asks the user.
+    /// The rest of the operation gets no automatic retries either, the operations after it get them again.
+    void cancel_auto_retries();
+
     /// @returns whether the last operation ended by abort_operation(), until the next operation starts
     bool was_aborted() const { return last_operation_aborted; }
 
@@ -506,6 +513,9 @@ private:
     bool operation_aborted = false;
 
     bool last_operation_aborted = false;
+
+    /// Set by cancel_auto_retries() until the outermost operation returns
+    bool auto_retries_cancelled = false;
 
     struct StealthLimitedRegister {
         Register address;

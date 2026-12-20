@@ -220,6 +220,9 @@ public:
     /// Reset the retryAttempts back to the default value
     void ResetRetryAttempts();
 
+    /// Use up the retry attempts: the next error waits for the user
+    void cancel_retry_attempts() { retryAttempts = 0; }
+
     /// Forgets the command the printer gave up: when the MMU restarts meanwhile, it is not reported as interrupted,
     /// which would keep the MMU registers from being read again
     void forget_command() { rq = RequestMsg(RequestMsgCodes::unknown, 0); }

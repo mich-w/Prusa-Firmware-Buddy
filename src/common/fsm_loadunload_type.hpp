@@ -8,4 +8,6 @@
 struct FSMLoadUnloadData {
     LoadUnloadMode mode;
     uint8_t progress;
+    /// The MMU retries its operation after an error, without asking the user
+    bool mmu_auto_retrying = false;
 };

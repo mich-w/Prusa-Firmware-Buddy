@@ -2,6 +2,7 @@
 #include "pause_stubbed.hpp"
 #include "mmu2_error_converter.h"
 #include "fsm_loadunload_type.hpp"
+#include "../../lib/Marlin/Marlin/src/feature/prusa/MMU2/mmu2_mk4.h"
 #include <bsod/bsod.h>
 
 LOG_COMPONENT_REF(MMU2);
@@ -120,7 +121,7 @@ bool Fsm::IsActive() const {
 void Fsm::Loop() {
     if (!IsActive()) {
         if (auto rep = Fsm::Instance().reporter.PeekReport()) {
-            if (std::holds_alternative<MMU2::ErrorData>(*rep)) {
+            if (std::holds_alternative<ErrorData>(*rep)) {
                 Activate(); // just open now, next loop will handle error
                 // TODO we might need to modify pause.cpp tho handle this state
             } else {
@@ -146,7 +147,11 @@ void Fsm::Loop() {
 
             log_debug(MMU2, "Report progress =%u", static_cast<unsigned>(r.rawProgressCode));
 
-            const FSMLoadUnloadData data { .mode = progressManager.GetLoadUnloadMode(), .progress = progressManager.GetProgressPercentage() };
+            const FSMLoadUnloadData data {
+                .mode = progressManager.GetLoadUnloadMode(),
+                .progress = progressManager.GetProgressPercentage(),
+                .mmu_auto_retrying = mmu2.is_auto_retrying(),
+            };
             marlin_server::fsm_change(ProgressCodeToPhasesLoadUnload(progressManager.GetProgressCode()), fsm::serialize_data(data));
 
         } else if constexpr (std::is_same_v<T, ErrorData>) {

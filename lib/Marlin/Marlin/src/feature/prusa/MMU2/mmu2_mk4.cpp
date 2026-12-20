@@ -438,6 +438,11 @@ MMU2::OperationScope::~OperationScope() {
     if (--mmu.operation_depth != 0) {
         return;
     }
+    // The retry in progress may have succeeded, leaving no retries for the operations that follow
+    if (mmu.auto_retries_cancelled) {
+        mmu.auto_retries_cancelled = false;
+        mmu.logic.ResetRetryAttempts();
+    }
     const bool aborted = mmu.operation_aborted;
     mmu.operation_aborted = false;
     if (aborted && !mmu.settling_after_abort) {
@@ -510,6 +515,15 @@ void MMU2::retract_aborted_filament() {
     // A nozzle that is still cold means an operation that never heated: it feeds the filament to the extruder gears only
     mapi::ColdExtrudeGuard cold_extrude_guard;
     UnloadInner(PreUnloadPolicy::ExtraRelieveHotFilament);
+}
+
+void MMU2::cancel_auto_retries() {
+    if (operation_depth == 0 || !is_auto_retrying()) {
+        return;
+    }
+    LogEchoEvent_P(PSTR("Automatic retries cancelled"));
+    logic.cancel_retry_attempts();
+    auto_retries_cancelled = true;
 }
 
 void MMU2::abort_operation() {

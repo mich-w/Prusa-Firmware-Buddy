@@ -32,14 +32,27 @@ const char *PrusaErrorButtonMore() {
     return tmp;
 }
 
+bool error_screen_offers_retry = false;
+
+namespace {
+    ButtonOperations selected_operation = ButtonOperations::NoOperation;
+
+    Buttons selected_button() {
+        return (error_screen_offers_retry && selected_operation == ButtonOperations::Retry) ? Buttons::Middle : Buttons::NoButton;
+    }
+} // namespace
+
 void SetButtonResponse(ButtonOperations rsp) {
+    selected_operation = rsp;
 }
 Buttons ButtonPressed(ErrorCode ec) {
-    return Buttons::NoButton;
+    const Buttons button = selected_button();
+    selected_operation = ButtonOperations::NoOperation;
+    return button;
 }
 Buttons ButtonAvailable(ErrorCode ec) {
     mockLog_RecordFn();
-    return Buttons::NoButton;
+    return selected_button();
 }
 
 } // namespace MMU2

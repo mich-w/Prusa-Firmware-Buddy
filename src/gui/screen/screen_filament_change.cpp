@@ -299,8 +299,11 @@ private:
     WindowRoundedProgressBar progress_bar;
     window_numb_t progress_number;
     window_text_t label;
+
+protected:
     RadioButtonFSM radio;
 
+private:
     window_text_t filament_type_text;
     window_colored_rect filament_color_icon;
 
@@ -363,6 +366,33 @@ protected:
     RadioButtonFSM radio_button;
 };
 #if HAS_MMU2()
+/// Progress of an MMU operation. While the MMU retries after an error, Abort skips to the error screen.
+class FrameMMUProgress : public FrameProgress {
+public:
+    FrameMMUProgress(window_t *parent, Phase phase, const char *label_text)
+        : FrameProgress(parent, phase, label_text)
+        , phase(phase) {
+        show_abort(false);
+    }
+
+    void update(fsm::PhaseData fsm_data) {
+        FrameProgress::update(fsm_data);
+        // Abort on the error screen is not offered during a print either
+        show_abort(fsm::deserialize_data<FSMLoadUnloadData>(fsm_data).mmu_auto_retrying && !marlin_client::is_printing());
+    }
+
+private:
+    void show_abort(bool show) {
+        if (abort_shown != show) {
+            abort_shown = show;
+            radio.set_fsm_and_phase(phase, show ? PhaseResponses { Response::Abort } : empty_phase_responses);
+        }
+    }
+
+    Phase phase;
+    std::optional<bool> abort_shown;
+};
+
 class FrameMMUNotice : public FrameNotice {
 public:
     using FrameNotice::FrameNotice;
@@ -493,42 +523,42 @@ using Frames = FrameDefinitionList<ScreenFilamentChange::FrameStorage,
 #if HAS_MMU2()
     FrameDefinition<Phase::LoadFilamentIntoMMU, FrameProgress, txt_mmu_insert_filament>,
     FrameDefinition<Phase::MMUDummyStartNoAttention, FrameProgress, txt_mmu_dummy_start>,
-    FrameDefinition<Phase::MMU_EngagingIdler, FrameProgress, txt_mmu_engag_idler>,
-    FrameDefinition<Phase::MMU_DisengagingIdler, FrameProgress, txt_mmu_diseng_idler>,
-    FrameDefinition<Phase::MMU_UnloadingToFinda, FrameProgress, txt_mmu_unload_finda>,
-    FrameDefinition<Phase::MMU_UnloadingToPulley, FrameProgress, txt_mmu_unload_pulley>,
-    FrameDefinition<Phase::MMU_FeedingToFinda, FrameProgress, txt_mmu_feed_finda>,
-    FrameDefinition<Phase::MMU_FeedingToBondtech, FrameProgress, txt_mmu_feed_bondtech>,
-    FrameDefinition<Phase::MMU_FeedingToNozzle, FrameProgress, txt_mmu_feed_nozzle>,
-    FrameDefinition<Phase::MMU_AvoidingGrind, FrameProgress, txt_mmu_avoid_grind>,
-    FrameDefinition<Phase::MMU_FinishingMoves, FrameProgress, txt_mmu_finish_moves>,
-    FrameDefinition<Phase::MMU_ERRDisengagingIdler, FrameProgress, txt_mmu_diseng_idler>,
-    FrameDefinition<Phase::MMU_ERREngagingIdler, FrameProgress, txt_mmu_engag_idler>,
+    FrameDefinition<Phase::MMU_EngagingIdler, FrameMMUProgress, txt_mmu_engag_idler>,
+    FrameDefinition<Phase::MMU_DisengagingIdler, FrameMMUProgress, txt_mmu_diseng_idler>,
+    FrameDefinition<Phase::MMU_UnloadingToFinda, FrameMMUProgress, txt_mmu_unload_finda>,
+    FrameDefinition<Phase::MMU_UnloadingToPulley, FrameMMUProgress, txt_mmu_unload_pulley>,
+    FrameDefinition<Phase::MMU_FeedingToFinda, FrameMMUProgress, txt_mmu_feed_finda>,
+    FrameDefinition<Phase::MMU_FeedingToBondtech, FrameMMUProgress, txt_mmu_feed_bondtech>,
+    FrameDefinition<Phase::MMU_FeedingToNozzle, FrameMMUProgress, txt_mmu_feed_nozzle>,
+    FrameDefinition<Phase::MMU_AvoidingGrind, FrameMMUProgress, txt_mmu_avoid_grind>,
+    FrameDefinition<Phase::MMU_FinishingMoves, FrameMMUProgress, txt_mmu_finish_moves>,
+    FrameDefinition<Phase::MMU_ERRDisengagingIdler, FrameMMUProgress, txt_mmu_diseng_idler>,
+    FrameDefinition<Phase::MMU_ERREngagingIdler, FrameMMUProgress, txt_mmu_engag_idler>,
     FrameDefinition<Phase::MMU_ERRWaitingForUser, FrameMMUNotice>,
-    FrameDefinition<Phase::MMU_ERRInternal, FrameProgress, txt_mmu_err_internal>,
-    FrameDefinition<Phase::MMU_ERRHelpingFilament, FrameProgress, txt_mmu_err_help_fil>,
-    FrameDefinition<Phase::MMU_ERRTMCFailed, FrameProgress, txt_mmu_err_tmc>,
-    FrameDefinition<Phase::MMU_UnloadingFilament, FrameProgress, txt_mmu_unload_filament>,
-    FrameDefinition<Phase::MMU_LoadingFilament, FrameProgress, txt_mmu_load_filament>,
-    FrameDefinition<Phase::MMU_SelectingFilamentSlot, FrameProgress, txt_mmu_select_slot>,
-    FrameDefinition<Phase::MMU_PreparingBlade, FrameProgress, txt_mmu_prepare_blade>,
-    FrameDefinition<Phase::MMU_PushingFilament, FrameProgress, txt_mmu_push_filament>,
-    FrameDefinition<Phase::MMU_PerformingCut, FrameProgress, txt_mmu_perform_cut>,
-    FrameDefinition<Phase::MMU_ReturningSelector, FrameProgress, txt_mmu_return_selector>,
-    FrameDefinition<Phase::MMU_ParkingSelector, FrameProgress, txt_mmu_park_selector>,
-    FrameDefinition<Phase::MMU_EjectingFilament, FrameProgress, txt_mmu_eject_filament>,
-    FrameDefinition<Phase::MMU_RetractingFromFinda, FrameProgress, txt_mmu_retract_finda>,
-    FrameDefinition<Phase::MMU_Homing, FrameProgress, txt_mmu_homing>,
-    FrameDefinition<Phase::MMU_MovingSelector, FrameProgress, txt_mmu_moving_selector>,
-    FrameDefinition<Phase::MMU_FeedingToFSensor, FrameProgress, txt_mmu_feeding_fsensor>,
-    FrameDefinition<Phase::MMU_HWTestBegin, FrameProgress, txt_mmu_hw_test_begin>,
-    FrameDefinition<Phase::MMU_HWTestIdler, FrameProgress, txt_mmu_hw_test_idler>,
-    FrameDefinition<Phase::MMU_HWTestSelector, FrameProgress, txt_mmu_hw_test_sel>,
-    FrameDefinition<Phase::MMU_HWTestPulley, FrameProgress, txt_mmu_hw_test_pulley>,
-    FrameDefinition<Phase::MMU_HWTestCleanup, FrameProgress, txt_mmu_hw_test_cleanup>,
-    FrameDefinition<Phase::MMU_HWTestExec, FrameProgress, txt_mmu_hw_test_exec>,
-    FrameDefinition<Phase::MMU_HWTestDisplay, FrameProgress, txt_mmu_hw_test_display>,
-    FrameDefinition<Phase::MMU_ErrHwTestFailed, FrameProgress, txt_mmu_errhw_test_fail>,
+    FrameDefinition<Phase::MMU_ERRInternal, FrameMMUProgress, txt_mmu_err_internal>,
+    FrameDefinition<Phase::MMU_ERRHelpingFilament, FrameMMUProgress, txt_mmu_err_help_fil>,
+    FrameDefinition<Phase::MMU_ERRTMCFailed, FrameMMUProgress, txt_mmu_err_tmc>,
+    FrameDefinition<Phase::MMU_UnloadingFilament, FrameMMUProgress, txt_mmu_unload_filament>,
+    FrameDefinition<Phase::MMU_LoadingFilament, FrameMMUProgress, txt_mmu_load_filament>,
+    FrameDefinition<Phase::MMU_SelectingFilamentSlot, FrameMMUProgress, txt_mmu_select_slot>,
+    FrameDefinition<Phase::MMU_PreparingBlade, FrameMMUProgress, txt_mmu_prepare_blade>,
+    FrameDefinition<Phase::MMU_PushingFilament, FrameMMUProgress, txt_mmu_push_filament>,
+    FrameDefinition<Phase::MMU_PerformingCut, FrameMMUProgress, txt_mmu_perform_cut>,
+    FrameDefinition<Phase::MMU_ReturningSelector, FrameMMUProgress, txt_mmu_return_selector>,
+    FrameDefinition<Phase::MMU_ParkingSelector, FrameMMUProgress, txt_mmu_park_selector>,
+    FrameDefinition<Phase::MMU_EjectingFilament, FrameMMUProgress, txt_mmu_eject_filament>,
+    FrameDefinition<Phase::MMU_RetractingFromFinda, FrameMMUProgress, txt_mmu_retract_finda>,
+    FrameDefinition<Phase::MMU_Homing, FrameMMUProgress, txt_mmu_homing>,
+    FrameDefinition<Phase::MMU_MovingSelector, FrameMMUProgress, txt_mmu_moving_selector>,
+    FrameDefinition<Phase::MMU_FeedingToFSensor, FrameMMUProgress, txt_mmu_feeding_fsensor>,
+    FrameDefinition<Phase::MMU_HWTestBegin, FrameMMUProgress, txt_mmu_hw_test_begin>,
+    FrameDefinition<Phase::MMU_HWTestIdler, FrameMMUProgress, txt_mmu_hw_test_idler>,
+    FrameDefinition<Phase::MMU_HWTestSelector, FrameMMUProgress, txt_mmu_hw_test_sel>,
+    FrameDefinition<Phase::MMU_HWTestPulley, FrameMMUProgress, txt_mmu_hw_test_pulley>,
+    FrameDefinition<Phase::MMU_HWTestCleanup, FrameMMUProgress, txt_mmu_hw_test_cleanup>,
+    FrameDefinition<Phase::MMU_HWTestExec, FrameMMUProgress, txt_mmu_hw_test_exec>,
+    FrameDefinition<Phase::MMU_HWTestDisplay, FrameMMUProgress, txt_mmu_hw_test_display>,
+    FrameDefinition<Phase::MMU_ErrHwTestFailed, FrameMMUProgress, txt_mmu_errhw_test_fail>,
 #endif
     FrameDefinition<Phase::Unparking, FrameProgress, txt_unparking>>;
 } // anonymous namespace

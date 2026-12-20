@@ -799,6 +799,52 @@ TEST_CASE("Marlin::MMU2::MMU2 toolchange", "[Marlin][MMU2]") {
     CHECK(mockLog.MatchesExpected());
 }
 
+TEST_CASE("Marlin::MMU2::MMU2 automatic retries cancelled", "[Marlin][MMU2]") {
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+    SimulateCommStart(MMU2::mmu2);
+    MMU2::error_screen_offers_retry = true;
+    // Skips the unload before the tool change
+    SetMarlinIsPrinting(true);
+
+    static constexpr char cmd[] = "T0";
+    IOSimStart({
+        MakeInitialQuery(1),
+
+        MakeCommandAccepted(cmd),
+        MakeQueryResponseProgress(cmd, ProgressCode::EngagingIdler),
+        MakeRegistersCommand(0, 0, 5, 5, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseProgress(cmd, ProgressCode::FeedingToFinda),
+        MakeRegistersCommand(0, 0, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseError(cmd, ErrorCode::FINDA_DIDNT_SWITCH_ON),
+        MakeRegistersCommand(0, 0, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+
+        // The printer presses Retry by itself
+        MakeAcceptButton(1),
+        MakeRegistersCommand(0, 0, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseProgress(cmd, ProgressCode::FeedingToFinda, [] {
+            REQUIRE(MMU2::mmu2.is_auto_retrying());
+            MMU2::mmu2.cancel_auto_retries();
+            CHECK(MMU2::mmu2.logic.RetryAttempts() == 0);
+        }),
+
+        // and the retry succeeds, finishing the tool change early
+        MakeRegistersCommand(0, 0, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseProgress(cmd, ProgressCode::FeedingToBondtech),
+        MakeRegistersCommand(0, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseProgress(cmd, ProgressCode::FeedingToFSensor, []() { MMU2::fs = MMU2::FilamentState::AT_FSENSOR; }),
+        MakeRegistersCommand(1, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+        MakeQueryResponseToolChangePrematureFinished(cmd, ProgressCode::FeedingToNozzle),
+        MakeRegistersCommand(1, 1, 0, 0, 0, 0, 360, MMU2::heartBeatPeriod_ms + 1),
+    });
+
+    CHECK(MMU2::mmu2.tool_change(0));
+    // The operations that follow get their automatic retries again
+    CHECK(MMU2::mmu2.logic.RetryAttempts() == MMU2::MAX_RETRIES);
+
+    SetMarlinIsPrinting(false);
+    InitEnvironment(MMU2::FilamentState::NOT_PRESENT);
+}
+
 TEST_CASE("Marlin::MMU2::MMU2 unload with preheat", "[Marlin][MMU2]") {
     InitEnvironment(MMU2::FilamentState::AT_FSENSOR);
     SimulateCommStart(MMU2::mmu2);

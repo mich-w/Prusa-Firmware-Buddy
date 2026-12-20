@@ -21,6 +21,13 @@ LOG_COMPONENT_REF(MMU2);
 
 namespace MMU2 {
 
+namespace {
+    /// The phases that show the progress or an error of an MMU operation
+    bool is_mmu_operation_phase(PhasesLoadUnload phase) {
+        return phase >= PhasesLoadUnload::MMU_EngagingIdler && phase <= PhasesLoadUnload::MMU_ErrHwTestFailed;
+    }
+} // namespace
+
 void CheckErrorScreenUserInput() {
     // A "temporary" workaround:
     // Save a button if any - we cannot poll the FSM infrastructure for buttons (responses)
@@ -31,10 +38,22 @@ void CheckErrorScreenUserInput() {
     // The only problem with this location is the fact, that the ReportErrorHook is called roughly once per second, which may introduce some GUI lag.
     // However, on the 8-bit, the solution is the same, so probably not a big deal...
 
-    const bool is_err_active = marlin_vars().peek_fsm_states([](const fsm::States &states) {
-        return states.is_active(ClientFSM::Load_unload) && states[ClientFSM::Load_unload]->GetPhase() == std::to_underlying(PhasesLoadUnload::MMU_ERRWaitingForUser);
+    const std::optional<PhasesLoadUnload> phase = marlin_vars().peek_fsm_states([](const fsm::States &states) -> std::optional<PhasesLoadUnload> {
+        if (!states.is_active(ClientFSM::Load_unload)) {
+            return std::nullopt;
+        }
+        return static_cast<PhasesLoadUnload>(states[ClientFSM::Load_unload]->GetPhase());
     });
-    if (!is_err_active) {
+    if (!phase || !is_mmu_operation_phase(*phase)) {
+        return;
+    }
+
+    if (*phase != PhasesLoadUnload::MMU_ERRWaitingForUser) {
+        // The error screen offers Abort once the retry in progress fails.
+        // Prusa Connect can send any response of the phase, the progress screen only offers the button outside prints.
+        if (marlin_server::get_response_from_phase(*phase) == Response::Abort && !marlin_server::is_printing()) {
+            mmu2.cancel_auto_retries();
+        }
         return;
     }
 

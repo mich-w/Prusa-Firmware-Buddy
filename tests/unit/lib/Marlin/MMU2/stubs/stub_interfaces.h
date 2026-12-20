@@ -112,6 +112,9 @@ extern void (*error_screen_input)();
 namespace MMU2 {
 extern FilamentState fs;
 
+/// Whether the error screens offer Retry, as their middle button: then the printer retries automatically
+extern bool error_screen_offers_retry;
+
 /// Whether the printer was told that no filament is left in the nozzle
 extern bool unload_finalized;
 } // namespace MMU2
