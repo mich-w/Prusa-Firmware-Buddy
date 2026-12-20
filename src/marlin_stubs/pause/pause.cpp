@@ -944,7 +944,7 @@ void Pause::mmu_load_start_process([[maybe_unused]] Response response) {
             // TODO tell user that he has already loaded filament if he really wants to continue
             // TODO check fsensor .. how should I behave if filament is not detected ???
             // some error?
-            set(MMU2::mmu2.was_aborted() ? LoadState::_finished : LoadState::load_finalize);
+            set(MMU2::mmu2.was_aborted() ? LoadState::_stopped : LoadState::load_finalize);
             return;
         }
         mark_filament_as_loaded();
@@ -971,7 +971,7 @@ void Pause::mmu_load_process([[maybe_unused]] Response response) {
         MMU2::mmu2.load_filament_to_nozzle(slot);
     }
     if (MMU2::mmu2.was_aborted()) {
-        set(LoadState::_finished);
+        set(LoadState::_stopped);
         return;
     }
 
@@ -981,7 +981,7 @@ void Pause::mmu_load_process([[maybe_unused]] Response response) {
 void Pause::mmu_unload_start_process([[maybe_unused]] Response response) {
     if (load_type == LoadType::unload) {
         MMU2::mmu2.unload();
-        set(LoadState::_finished);
+        set(MMU2::mmu2.was_aborted() ? LoadState::_stopped : LoadState::_finished);
 
     } else if (load_type == LoadType::filament_change) {
         const auto virtual_tool = VirtualToolIndex::currently_selected_opt();
@@ -999,7 +999,7 @@ void Pause::mmu_unload_start_process([[maybe_unused]] Response response) {
             MMU2::mmu2.eject_filament(virtual_tool->to_raw());
         }
         if (MMU2::mmu2.was_aborted()) {
-            set(LoadState::_finished);
+            set(LoadState::_stopped);
             return;
         }
         set(LoadState::unload_finish_or_change);
@@ -1014,7 +1014,7 @@ void Pause::eject_process([[maybe_unused]] Response response) {
     if (FSensors_instance().HasMMU()) {
         MMU2::mmu2.unload();
         if (MMU2::mmu2.was_aborted()) {
-            set(LoadState::_finished);
+            set(LoadState::_stopped);
             return;
         }
         if (load_type == LoadType::filament_change) {
