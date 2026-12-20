@@ -24,6 +24,9 @@ Most MMU error screens offer only **Retry**, so e.g. preloading an empty slot co
 - **Skipping the automatic retries**: after an error the MMU retries the operation up to 3 times by itself. Outside a print, the progress screen offers **Abort** during these retries. It cancels the retries that are left: when the retry in progress fails, the error screen shows up straight away. Its **Retry** starts the operation again; the MMU is not reset unless you choose to.
 - **Filament sensor after an MMU reset**: after *Reset MMU* or an MMU power cycle, the MMU filament sensor no longer stays at *DIS* (disabled).
 
+### MMU: tip-shaping ramming before unloads
+When the printer itself unloads the filament to the MMU (at the end of a print, *Unload* and *Change filament* in the menu, `M600`), it now uses the printer's own unload ramming sequence: two rams with cooling strokes in between, which shape a narrow tip. The stock firmware uses a short ram and pull there, which often leaves a stringy or bulged tip that jams on its way back to the MMU (see [#4796](https://github.com/prusa3d/Prusa-Firmware-Buddy/issues/4796) and [#5008](https://github.com/prusa3d/Prusa-Firmware-Buddy/issues/5008)). Tool changes during a print are unchanged: the slicer does their ramming.
+
 ### Heat absorption switch
 Before the mesh bed leveling, the printer waits for the bed frame to absorb the heat of the bed (*Absorbing heat*), to keep the bed from warping during the leveling. **Settings → Hardware → Heat Absorption** (on by default) turns this wait off. It applies only without the **Expansion Joints Gen 2**: while they are set as installed, the switch is greyed out and the stock wait (only for beds above 85 °C) stays. The wait can still be skipped per print with its **Skip** button.
 
