@@ -19,7 +19,13 @@ The stuck filament detection (E-motor stall detection by the load cell) now also
 In the printer's **Stealth Mode**, the MMU feed rates and accelerations are capped at the MMU firmware defaults, so the MMU stays quiet too. Print profiles raise them with `M708` in the start G-code (e.g. 140 mm/s pulley load and unload). Those values are remembered and sent again when stealth mode is turned off, also during a print. The MMU's own stealth motor mode is not used: it disables the StallGuard that homes the selector and the idler.
 
 ### MMU: Abort on error screens
-Most MMU error screens offer only **Retry**, so e.g. preloading an empty slot could only be left by inserting filament. Outside a print, these screens and *Load to extruder failed* now also offer **Abort**. It resets the MMU out of its error state (like *Reset MMU*) and ends the load, unload or filament change. During a print the screens are unchanged, because the print would go on with the operation left halfway.
+Most MMU error screens offer only **Retry**, so e.g. preloading an empty slot could only be left by inserting filament. Outside a print, these screens and *Load to extruder failed* now also offer **Abort**. It resets the MMU out of its error state (like *Reset MMU*) and ends the load, unload or filament change. If the MMU still holds filament past its FINDA sensor, it then retracts it, so the MMU is left with no filament in the selector. During a print the screens are unchanged, because the print would go on with the operation left halfway.
+
+- **Skipping the automatic retries**: after an error the MMU retries the operation up to 3 times by itself. Outside a print, the progress screen offers **Abort** during these retries. It cancels the retries that are left: when the retry in progress fails, the error screen shows up straight away. Its **Retry** starts the operation again; the MMU is not reset unless you choose to.
+- **Filament sensor after an MMU reset**: after *Reset MMU* or an MMU power cycle, the MMU filament sensor no longer stays at *DIS* (disabled).
+
+### Heat absorption switch
+Before the mesh bed leveling, the printer waits for the bed frame to absorb the heat of the bed (*Absorbing heat*), to keep the bed from warping during the leveling. **Settings → Hardware → Heat Absorption** (on by default) turns this wait off. It applies only without the **Expansion Joints Gen 2**: while they are set as installed, the switch is greyed out and the stock wait (only for beds above 85 °C) stays. The wait can still be skipped per print with its **Skip** button.
 
 ### Custom version tag
 `FW_CUSTOM_TAG` (CMake option, default `M1`) adds `.M1` to the version shown on the printer's screens only. Build with `-DFW_CUSTOM_TAG=` to remove it.
