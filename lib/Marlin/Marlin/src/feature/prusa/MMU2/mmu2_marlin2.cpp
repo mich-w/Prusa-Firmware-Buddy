@@ -15,6 +15,7 @@
 
 #include <option/has_auto_retract.h>
 #include <bsod/bsod.h>
+#include <feature/ramming/standard_ramming_sequence.hpp>
 #if HAS_AUTO_RETRACT()
     #include <feature/auto_retract/auto_retract.hpp>
 #endif
@@ -36,6 +37,21 @@ void extruder_move(float distance, float feed_rate) {
 
 void extruder_schedule_turning(float feed_rate) {
     mapi::extruder_schedule_turning(feed_rate);
+}
+
+void plan_unload_ramming() {
+    // The printers with an MMU have the same sequence for every tool
+    const auto virtual_tool = VirtualToolIndex::currently_selected_opt().value_or(VirtualToolIndex::from_raw(0));
+    const auto steps = buddy::standard_ramming_sequence(buddy::StandardRammingSequence::unload, virtual_tool).steps();
+
+    // The planner applies the motion parameters when planning the moves
+    Temporary_Reset_Motion_Parameters motion_parameters_guard;
+    if (steps.front().e > 0) {
+        mapi::fully_deretract(MMM_TO_MMS(steps.front().fr_mm_min));
+    }
+    for (const auto &step : steps) {
+        extruder_move(step.e, MMM_TO_MMS(step.fr_mm_min));
+    }
 }
 
 float stepper_get_machine_position_E_mm() {

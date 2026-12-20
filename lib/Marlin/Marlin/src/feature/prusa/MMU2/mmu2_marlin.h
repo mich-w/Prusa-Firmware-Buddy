@@ -28,6 +28,11 @@ struct pos3d {
 void extruder_move(float distance, float feed_rate);
 void extruder_schedule_turning(float feed_rate);
 
+/// Plans the printer's ramming sequence for unloading the filament, which shapes the filament tip
+/// and pulls the filament out of the extruder gears.
+/// Blocks while it first pushes back the filament the printer retracted. Wait for the planned moves to finish.
+void plan_unload_ramming();
+
 float move_raise_z(float delta);
 
 void planner_abort_queued_moves();

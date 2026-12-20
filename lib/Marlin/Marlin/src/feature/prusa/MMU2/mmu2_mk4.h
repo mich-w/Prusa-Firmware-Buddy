@@ -338,6 +338,9 @@ private:
     /// If \p progressCode is set, reports executing the sequence
     void execute_extruder_sequence(const E_Step *sequence, uint8_t stepCount, ExtendedProgressCode progressCode = ExtendedProgressCode::_cnt);
 
+    /// Waits for the planned extruder moves to finish. If \p progressCode is set, reports executing them.
+    void wait_for_extruder_sequence(ExtendedProgressCode progressCode);
+
     void execute_load_to_nozzle_sequence();
 
     /// Reports an error into attached ExtUIs

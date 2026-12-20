@@ -602,14 +602,6 @@
  * Requires an LCD display.
  */
 #if HAS_PAUSE()
-    #define FILAMENT_MMU2_RAMMING_SEQUENCE \
-        { \
-            { 20, 1500 / 60.F}, \
-            { -50, 2700 / 60.F}, \
-            { -5, 50 / 60.F}, \
-            { -50, 1500 / 60.F}, \
-        }
-
     #define PARK_PAUSE_PRIME_LENGTH 4 // (mm) Length of a priming "poop".
 
     #define STANDARD_RETRACT_LENGTH 8 // (mm) Initial retract.

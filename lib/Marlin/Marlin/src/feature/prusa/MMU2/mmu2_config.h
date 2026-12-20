@@ -92,5 +92,4 @@ struct E_Step {
     feedRate_t feedRate; ///< feed rate in mm/s
 };
 
-static constexpr E_Step ramming_sequence[] = FILAMENT_MMU2_RAMMING_SEQUENCE;
 static constexpr E_Step load_to_nozzle_sequence[] = MMU2_LOAD_TO_NOZZLE_SEQUENCE;

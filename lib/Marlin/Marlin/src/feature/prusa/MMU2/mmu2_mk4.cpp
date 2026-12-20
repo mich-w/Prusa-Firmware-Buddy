@@ -1584,18 +1584,24 @@ StepStatus MMU2::LogicStep(bool reportErrors) {
 }
 
 void MMU2::filament_ramming() {
-    execute_extruder_sequence(ramming_sequence, sizeof(ramming_sequence) / sizeof(E_Step), ExtendedProgressCode::Ramming);
+    planner_synchronize();
+    plan_unload_ramming();
+    wait_for_extruder_sequence(ExtendedProgressCode::Ramming);
 }
 
 void MMU2::execute_extruder_sequence(const E_Step *sequence, uint8_t stepCount, ExtendedProgressCode progressCode) {
     planner_synchronize();
 
-    const bool should_report_progress = (progressCode != ExtendedProgressCode::_cnt) && commandInProgressManager.isCommandInProgress();
-
     // Plan the moves
     for (const E_Step *step = sequence, *end = sequence + stepCount; step != end; step++) {
         extruder_move(pgm_read_float(&(step->extrude)), pgm_read_float(&(step->feedRate)));
     }
+
+    wait_for_extruder_sequence(progressCode);
+}
+
+void MMU2::wait_for_extruder_sequence(ExtendedProgressCode progressCode) {
+    const bool should_report_progress = (progressCode != ExtendedProgressCode::_cnt) && commandInProgressManager.isCommandInProgress();
 
     if (should_report_progress) {
         const auto initialPlannedCount = planner_moves_planned_count();

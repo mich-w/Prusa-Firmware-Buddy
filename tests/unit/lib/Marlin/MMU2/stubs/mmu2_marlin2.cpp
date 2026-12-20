@@ -34,6 +34,8 @@ void extruder_schedule_turning(float feed_rate) {
     mockLog_RecordFn();
 }
 
+void plan_unload_ramming() {}
+
 float move_raise_z(float delta) {
     mockLog_RecordFn();
     return 0;
