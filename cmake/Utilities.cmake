@@ -149,7 +149,10 @@ function(pack_firmware target)
       --printer-type "${ARG_PRINTER_TYPE}" --printer-version "${ARG_PRINTER_VERSION}"
       --printer-subversion "${ARG_PRINTER_SUBVERSION}" --build-number "${ARG_BUILD_NUMBER}"
       ${sign_opts} ${resources_opts} -- "${bin_firmware_path}"
-    DEPENDS "${bin_firmware_path}" ${bbf_deps}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DFILE=${bbf_firmware_path}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+      "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}" -P "${CMAKE_SOURCE_DIR}/cmake/CopyWithCommitHash.cmake"
+    DEPENDS "${bin_firmware_path}" ${bbf_deps} "${CMAKE_SOURCE_DIR}/cmake/CopyWithCommitHash.cmake"
     )
 
   if(DEFINED UNITTESTS_ENABLE AND UNITTESTS_ENABLE)
