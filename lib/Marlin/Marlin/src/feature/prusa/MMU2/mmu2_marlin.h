@@ -75,6 +75,8 @@ void marlin_refresh_print_state_in_ram();
 void marlin_clear_print_state_in_ram();
 void marlin_stop_and_save_print_to_ram();
 void marlin_finalize_unload();
+/// @returns whether the filament is retracted far enough from the nozzle to be pulled out without ramming:
+///   by the auto-retract, or by plain retraction moves, e.g. of the slicer
 bool marlin_is_retracted();
 
 int16_t thermal_degTargetHotend();

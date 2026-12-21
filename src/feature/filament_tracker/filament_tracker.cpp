@@ -58,6 +58,11 @@ std::optional<float> FilamentTracker::get_retracted_distance(PhysicalToolIndex p
     return retracted_distances[physical_tool];
 }
 
+float FilamentTracker::min_retracted_distance(PhysicalToolIndex physical_tool) const {
+    // Without a known start, the tracked distance stays a lower bound: it starts at 0, and both it and the filament stop at the nozzle when pushed
+    return retracted_distances[physical_tool];
+}
+
 uint32_t buddy::FilamentTracker::get_extruded_distance(VirtualToolIndex virtual_tool) const {
     const auto &ed = extruded_distances[virtual_tool];
     return ed.integral;

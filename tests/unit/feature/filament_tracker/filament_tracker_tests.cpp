@@ -63,6 +63,42 @@ TEST_CASE("FilamentTracker") {
     CHECK(ft.get_extruded_distance(vt) == 8 /* .25 */);
 }
 
+TEST_CASE("FilamentTracker keeps a lower bound of the retracted distance") {
+    constexpr PhysicalToolIndex pt { 0 };
+    constexpr VirtualToolIndex vt { 0 };
+
+    FilamentTracker ft;
+    CHECK(ft.min_retracted_distance(pt) == 0);
+
+    SECTION("unknown start") {
+        ft.track_extruder_move(vt, calibrated(-25));
+        CHECK(ft.get_retracted_distance(pt) == std::nullopt);
+        CHECK(ft.min_retracted_distance(pt) == 25);
+    }
+
+    SECTION("retracted past the extruder") {
+        ft.track_extruder_move(vt, calibrated(5));
+        ft.track_extruder_move(vt, calibrated(-90));
+        CHECK(ft.get_retracted_distance(pt) == std::nullopt);
+        CHECK(ft.min_retracted_distance(pt) == FilamentTracker::extruder_to_nozzle_distance);
+
+        ft.track_extruder_move(vt, calibrated(30));
+        CHECK(ft.min_retracted_distance(pt) == FilamentTracker::extruder_to_nozzle_distance - 30);
+    }
+
+    SECTION("pushed back to the nozzle") {
+        ft.track_extruder_move(vt, calibrated(-30));
+        ft.track_extruder_move(vt, calibrated(50));
+        CHECK(ft.get_retracted_distance(pt) == 0);
+        CHECK(ft.min_retracted_distance(pt) == 0);
+    }
+
+    SECTION("filament removed") {
+        ft.assume_retracted_distance(pt, std::nullopt);
+        CHECK(ft.min_retracted_distance(pt) == FilamentTracker::extruder_to_nozzle_distance);
+    }
+}
+
 TEST_CASE("FilamentTracker reports the length actually fed") {
     constexpr PhysicalToolIndex pt { 0 };
     constexpr VirtualToolIndex vt { 0 };

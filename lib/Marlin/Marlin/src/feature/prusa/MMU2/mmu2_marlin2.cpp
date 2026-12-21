@@ -14,10 +14,14 @@
 #include "marlin_server.hpp"
 
 #include <option/has_auto_retract.h>
+#include <option/has_filament_tracker.h>
 #include <bsod/bsod.h>
 #include <feature/ramming/standard_ramming_sequence.hpp>
 #if HAS_AUTO_RETRACT()
     #include <feature/auto_retract/auto_retract.hpp>
+#endif
+#if HAS_FILAMENT_TRACKER()
+    #include <feature/filament_tracker/filament_tracker.hpp>
 #endif
 
 namespace MMU2 {
@@ -169,7 +173,17 @@ void marlin_finalize_unload() {
 bool marlin_is_retracted() {
 #if HAS_AUTO_RETRACT()
     static_assert(HOTENDS == 1);
-    return buddy::auto_retract().can_cold_unload(PhysicalToolIndex::from_raw(0));
+    const auto tool = PhysicalToolIndex::from_raw(0);
+    if (buddy::auto_retract().can_cold_unload(tool)) {
+        return true;
+    }
+    #if HAS_FILAMENT_TRACKER()
+    // The slicer retracts with plain moves, e.g. after its own ramming at the end of a print
+    if constexpr (buddy::AutoRetract::supports_cold_unload) {
+        return buddy::filament_tracker().min_retracted_distance(tool) >= buddy::AutoRetract::full_retract_distance;
+    }
+    #endif
+    return false;
 #else
     return false;
 #endif
